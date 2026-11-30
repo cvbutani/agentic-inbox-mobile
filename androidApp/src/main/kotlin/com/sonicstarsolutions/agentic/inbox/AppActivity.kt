@@ -10,7 +10,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowInsetsControllerCompat
-import com.sonicstarsolutions.agentic.inbox.di.platformModule
 
 class AppActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,10 +17,7 @@ class AppActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            App(
-                onThemeChanged = { ThemeChanged(it) },
-                appModule = listOf(platformModule(applicationContext)),
-            )
+            App(onThemeChanged = { ThemeChanged(it) })
         }
     }
 }
