@@ -4,6 +4,7 @@ import androidx.compose.ui.window.ComposeUIViewController
 import com.sonicstarsolutions.agentic.inbox.App
 import com.sonicstarsolutions.agentic.inbox.di.initKoin
 import com.sonicstarsolutions.agentic.inbox.di.platformSettingsDataStoreModule
+import com.sonicstarsolutions.agentic.inbox.platform.setUpBackgroundMail
 import platform.UIKit.UIApplication
 import platform.UIKit.UIStatusBarStyleDarkContent
 import platform.UIKit.UIStatusBarStyleLightContent
@@ -11,12 +12,13 @@ import platform.UIKit.UIViewController
 import platform.UIKit.setStatusBarStyle
 
 /**
- * Starts Koin for the whole process. Swift calls this from the app's `init`, before any UI and
- * before a background task can run. (Not named `initKoin…`: Kotlin/Native would export an
- * `init`-prefixed function to Swift as `doInit…`.)
+ * Starts Koin for the whole process and registers for background mail checks. Swift calls this
+ * once from the app's `init`, before any UI and before the launch finishes. (Not named
+ * `initKoin…`: Kotlin/Native would export an `init`-prefixed function to Swift as `doInit…`.)
  */
 fun setUpKoin() {
     initKoin(listOf(platformSettingsDataStoreModule))
+    setUpBackgroundMail()
 }
 
 fun MainViewController(): UIViewController = ComposeUIViewController {

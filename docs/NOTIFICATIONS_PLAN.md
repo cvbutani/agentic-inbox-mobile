@@ -1,6 +1,6 @@
 # Plan: new-mail notifications by background polling
 
-Status: **Phases 0 to 3 done (Android verified; iOS Kotlin compiles, app not built in Xcode).** All four decisions accepted as recommended
+Status: **Phases 0 to 4 written. Android verified; iOS compiles but has never been built in Xcode or run.** All four decisions accepted as recommended
 on 2026-11-30. Items marked **(verify)** are inferred from code and must be checked on a device.
 
 ## Why polling
@@ -212,6 +212,26 @@ tapping it opens the thread.
 | 4.1 | Register the `BGAppRefreshTask` in `iosApp.swift`, call a Kotlin entry point, re-submit on completion; `Info.plist` keys. | Manual: trigger with `e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"…"]` in the debugger |
 | 4.2 | `IosNewMailNotifier` and the tap handler. | Manual on simulator |
 | 4.3 | Keychain accessibility check and fix if needed. | Manual: lock the device, simulate the task, confirm the fetch succeeds |
+
+Written, not run. How it landed:
+
+- All of it is Kotlin in `iosMain` (`IosBackgroundMail.kt`, `IosNewMailNotifier.kt`), set up from
+  `setUpKoin()`, so `iosApp.swift` did not change.
+- A resubmitted request keeps its pending start time (`nextRunNotBefore`), so opening the app does not
+  postpone the check.
+- Keychain needs no change: KSafe's documented default is readable after first unlock
+  (`requireUnlockedDevice` is off), and the app writes with the plain `put`. Confirm on a device.
+
+Still to do on a Mac, with a **real iPhone** (the simulator rejects background task requests):
+
+1. Build in Xcode. The app should launch; a crash at launch means the task identifier in `Info.plist` and
+   `IosBackgroundMail.kt` differ.
+2. Turn notifications on, allow them, open one mailbox, then send it a new message from elsewhere.
+3. In Xcode, background the app, pause the debugger and run:
+   `e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.sonicstarsolutions.agentic.inbox.newmail"]`
+   then resume. A notification should appear.
+4. Tap it with the app in the background, and again after swiping the app away: both should open the thread.
+5. Lock the phone and repeat step 3 to confirm the credentials are readable.
 
 ### Phase 5: Docs (an hour)
 

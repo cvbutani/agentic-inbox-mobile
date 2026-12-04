@@ -66,3 +66,27 @@ data class MailTarget(
     val emailId: String? = null,
     val threadId: String? = null,
 )
+
+private const val KEY_MAILBOX_ID = "mail.mailboxId"
+private const val KEY_MAILBOX_NAME = "mail.mailboxName"
+private const val KEY_EMAIL_ID = "mail.emailId"
+private const val KEY_THREAD_ID = "mail.threadId"
+
+/** The form a target takes in an iOS notification's user info. */
+fun MailTarget.toUserInfo(): Map<String, String> = buildMap {
+    put(KEY_MAILBOX_ID, mailboxId)
+    put(KEY_MAILBOX_NAME, mailboxName)
+    emailId?.let { put(KEY_EMAIL_ID, it) }
+    threadId?.let { put(KEY_THREAD_ID, it) }
+}
+
+/** The target in [userInfo], or null when the notification is not about mail. */
+fun mailTargetFrom(userInfo: Map<*, *>): MailTarget? {
+    val mailboxId = userInfo[KEY_MAILBOX_ID] as? String ?: return null
+    return MailTarget(
+        mailboxId = mailboxId,
+        mailboxName = userInfo[KEY_MAILBOX_NAME] as? String ?: mailboxId,
+        emailId = userInfo[KEY_EMAIL_ID] as? String,
+        threadId = userInfo[KEY_THREAD_ID] as? String,
+    )
+}

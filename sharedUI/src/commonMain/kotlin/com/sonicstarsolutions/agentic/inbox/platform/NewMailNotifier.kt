@@ -16,15 +16,3 @@ interface NewMailScheduler {
     fun cancel()
 }
 
-/** Stands in until the platform's own notifications exist. */
-object NoOpNewMailNotifier : NewMailNotifier {
-    override suspend fun notify(batch: NewMailBatch) = Unit
-    override fun clear(mailboxId: String) = Unit
-    override fun clearAll() = Unit
-}
-
-/** Stands in until the platform's own background scheduling exists. */
-object NoOpNewMailScheduler : NewMailScheduler {
-    override fun schedule(intervalMinutes: Int) = Unit
-    override fun cancel() = Unit
-}
