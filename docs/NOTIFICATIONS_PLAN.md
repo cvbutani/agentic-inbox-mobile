@@ -1,6 +1,6 @@
 # Plan: new-mail notifications by background polling
 
-Status: **Phases 0 to 4 written. Android verified; iOS compiles but has never been built in Xcode or run.** All four decisions accepted as recommended
+Status: **All phases written. Android checked on an emulator; iOS compiles but has never been built in Xcode or run. Device testing is with the maintainer.** All four decisions accepted as recommended
 on 2026-11-30. Items marked **(verify)** are inferred from code and must be checked on a device.
 
 ## Why polling
@@ -239,6 +239,9 @@ Still to do on a Mac, with a **real iPhone** (the simulator rejects background t
 - `PRIVACY.md` and `docs/privacy.html`: replace "The App does not use push notifications" with a plain
   description: the app checks your own backend in the background; nothing goes through a third party.
 - README feature list.
+
+Done, plus `docs/index.html` and `PRODUCT.md` (which sits outside this repository). The privacy policy's
+effective date is 2026-12-04; move it to the release date if that differs.
 
 ## Out of scope
 

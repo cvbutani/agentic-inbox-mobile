@@ -28,7 +28,7 @@
 <main class="wrap prose">
 <h1>Privacy Policy</h1>
 <p><strong>Agentic Inbox</strong> ("the App") is developed by Chirag Butani ("I", "me"). This policy explains what data the App accesses, where it goes, and what control you have over it.</p>
-<p class="effective"><strong>Effective date:</strong> August 12, 2026</p>
+<p class="effective"><strong>Effective date:</strong> December 4, 2026</p>
 <h2>1. What the App is</h2>
 <p>Agentic Inbox is a native Android and iOS email client. It is <strong>bring-your-own-backend</strong>: it does not connect to any email provider or server I operate. Instead, during setup you enter the URL and access credentials of a <a href="https://github.com/cloudflare/agentic-inbox"><code>cloudflare/agentic-inbox</code></a> Cloudflare Worker that <strong>you</strong> deploy and control. All of your email data lives on that Worker and whatever mail provider it is configured to connect to — not on any server belonging to me.</p>
 <p>I do not operate a backend, and the App does not send any data to me. I have no ability to see your email, credentials, or usage of the App.</p>
@@ -44,10 +44,13 @@
   <li><strong>Email metadata and content</strong> — subjects, senders, recipients, dates, read/starred status, message snippets, and mailbox/folder lists — is cached in a local database on your device so the App can work offline.</li>
   <li><strong>Drafts you write</strong> are stored locally, in full, until they are sent or discarded.</li>
   <li><strong>Attachments</strong> you open or download are cached as files in the App's storage area on your device.</li>
+  <li><strong>Notification settings</strong>: your choices for how often to check and which mailboxes to include, and the time of the newest message already seen in each mailbox, so nothing is announced twice. These stay on your device.</li>
 </ul>
 <p>This local database is <strong>not separately encrypted beyond your device's own disk encryption</strong> (standard on modern Android and iOS). Anyone with access to an unlocked, unencrypted, or compromised device could potentially access this cache. Uninstalling the App removes this local data.</p>
-<h3>2.4 What I do <em>not</em> collect</h3>
-<p>The App does not include analytics, crash reporting, advertising, or tracking SDKs of any kind. I do not collect your name, email address, device identifiers, location, contacts, camera/photo access, or usage statistics. The App does not use push notifications. The App does not send your email content to any AI/language-model service — despite the name, the current mobile App has no AI features.</p>
+<h3>2.4 New-mail notifications</h3>
+<p>If you turn on new-mail notifications (they are off until you do), the App checks your Worker from time to time while it is not on screen. It uses the same credentials and connects to the same Worker URL, then creates any notification on your device. No push notification service is used, and nothing is sent to me or to any other third party. A notification shows the sender and subject; whether those appear on a locked screen follows your device's notification settings. You choose how often to check, can turn individual mailboxes off, and can turn notifications off entirely at any time.</p>
+<h3>2.5 What I do <em>not</em> collect</h3>
+<p>The App does not include analytics, crash reporting, advertising, or tracking SDKs of any kind. I do not collect your name, email address, device identifiers, location, contacts, camera/photo access, or usage statistics. The App does not use a push notification service. The App does not send your email content to any AI/language-model service — despite the name, the current mobile App has no AI features.</p>
 <h2>3. Third parties</h2>
 <p>The only third party involved is the Cloudflare Worker backend <strong>you</strong> deploy and configure, and whatever email provider you connect that Worker to. That backend is outside my control; its own data handling is governed by Cloudflare's terms and by however you've configured your Worker and mail provider, not by me. I recommend reviewing <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a> and the terms of whatever mail provider your Worker connects to.</p>
 <p>I do not share, sell, or have access to any data associated with your use of the App.</p>
@@ -59,7 +62,7 @@
 <h2>5. Children's privacy</h2>
 <p>The App is not directed at children and requires deploying and configuring your own backend infrastructure, which is not something intended for use by children. I do not knowingly collect data from children.</p>
 <h2>6. Permissions</h2>
-<p>On Android, the App requests only the Internet permission, needed to reach the Worker URL you configure. On iOS, the App requests no special device permissions (camera, contacts, location, photos, etc.).</p>
+<p>On Android, the App uses the Internet permission to reach the Worker URL you configure, and asks for permission to show notifications only when you turn them on. For the background check it also declares permissions to see whether the network is available, to keep the device awake while a check runs, and to restore the schedule after a restart. On iOS, the App asks for permission to show notifications only when you turn them on, and uses Background App Refresh for the check. It requests no access to camera, contacts, location or photos.</p>
 <h2>7. Your choices</h2>
 <p>Because I don't collect or hold your data, there is no account of yours for me to export or delete. You control your data by:</p>
 <ul>

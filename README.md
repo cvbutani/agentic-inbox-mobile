@@ -28,9 +28,10 @@ You point the app at your own deployment — mail, credentials, and cache stay b
 - **Aliases** — add or remove the extra addresses a mailbox receives at and sends from
 - **Search** — debounced search-as-you-type, results grouped by conversation, with filters (from, to, subject, date range, read/starred/attachment), removable filter chips, infinite scroll
 - **Offline cache** — Room-backed local store with optimistic UI for common actions
+- **New-mail notifications** — optional, with no push service: the app checks your Worker in the background (every 30 minutes by default; per-mailbox interval or off). Android runs close to the interval; iOS decides when to run, so alerts there can be hours late
 - **Adaptive layouts** — list-detail split on tablets, responsive onboarding and mailbox grid, light/dark theme
 
-Out of scope for v1: the web client's AI agent panel, push notifications, MCP integration.
+Out of scope for v1: the web client's AI agent panel, server push, MCP integration.
 
 ## Architecture
 
