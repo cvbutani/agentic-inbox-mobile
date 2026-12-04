@@ -6,7 +6,7 @@
 
 ## 1. What the App is
 
-Agentic Inbox is a native Android and iOS email client. It is **bring-your-own-backend**: it does not connect to any email provider or server I operate. Instead, during setup you enter the URL and access credentials of a [`cloudflare/agentic-inbox`](https://github.com/cloudflare/agentic-inbox) Cloudflare Worker that **you** deploy and control. All of your email data lives on that Worker and whatever mail provider it is configured to connect to — not on any server belonging to me.
+Agentic Inbox is a native Android and iOS email client. It is **bring-your-own-backend**: it does not connect to any email provider or server I operate. Instead, during setup you enter the URL and access credentials of an [`agentic-inbox`](https://github.com/SonicStar-Solutions/agentic-inbox) Cloudflare Worker (Sonic Star's fork of [`cloudflare/agentic-inbox`](https://github.com/cloudflare/agentic-inbox)) that **you** deploy and control. All of your email data lives on that Worker and whatever mail provider it is configured to connect to — not on any server belonging to me.
 
 I do not operate a backend, and the App does not send any data to me. I have no ability to see your email, credentials, or usage of the App.
 
