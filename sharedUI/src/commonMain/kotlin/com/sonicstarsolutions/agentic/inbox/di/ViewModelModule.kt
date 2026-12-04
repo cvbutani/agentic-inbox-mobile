@@ -29,7 +29,7 @@ val viewModelModule = module {
     viewModel { (mailboxId: String, mailboxName: String, domain: String?) ->
         InboxViewModel(
             get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
-            get(), get(), get(), get(),
+            get(), get(), get(), get(), get(),
             mailboxId, mailboxName, domain,
         )
     }

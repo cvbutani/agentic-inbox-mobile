@@ -28,6 +28,12 @@ import com.sonicstarsolutions.agentic.inbox.data.local.KSafeSwipeSettingsStorage
 import com.sonicstarsolutions.agentic.inbox.domain.repository.LastSenderStore
 import com.sonicstarsolutions.agentic.inbox.data.repository.SwipeSettingsRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.domain.repository.SwipeSettingsRepository
+import com.sonicstarsolutions.agentic.inbox.data.local.KSafeNewMailStateStorage
+import com.sonicstarsolutions.agentic.inbox.data.local.KSafeNotificationSettingsStorage
+import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl
+import com.sonicstarsolutions.agentic.inbox.data.repository.NotificationSettingsRepositoryImpl
+import com.sonicstarsolutions.agentic.inbox.domain.repository.NewMailStateRepository
+import com.sonicstarsolutions.agentic.inbox.domain.repository.NotificationSettingsRepository
 import eu.anifantakis.lib.ksafe.KSafe
 import org.koin.dsl.module
 
@@ -41,6 +47,10 @@ val repositoryModule = module {
     }
     single<LastSenderStore> { KSafeLastSenderStore(get<KSafe>()) }
     single<SwipeSettingsRepository> { SwipeSettingsRepositoryImpl(KSafeSwipeSettingsStorage(get<KSafe>()), scope = get()) }
+    single<NotificationSettingsRepository> {
+        NotificationSettingsRepositoryImpl(KSafeNotificationSettingsStorage(get<KSafe>()), scope = get())
+    }
+    single<NewMailStateRepository> { NewMailStateRepositoryImpl(KSafeNewMailStateStorage(get<KSafe>())) }
     single<MailboxRepository> { MailboxRepositoryImpl(get(), get()) }
     single<EmailRepository> { EmailRepositoryImpl(get(), get()) }
     single<FolderRepository> { FolderRepositoryImpl(get(), get()) }

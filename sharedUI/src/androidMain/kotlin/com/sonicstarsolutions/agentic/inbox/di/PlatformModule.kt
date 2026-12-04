@@ -11,6 +11,10 @@ import com.sonicstarsolutions.agentic.inbox.platform.AndroidAppInfo
 import com.sonicstarsolutions.agentic.inbox.platform.AndroidAttachmentOpener
 import com.sonicstarsolutions.agentic.inbox.platform.AppInfo
 import com.sonicstarsolutions.agentic.inbox.platform.AttachmentOpener
+import com.sonicstarsolutions.agentic.inbox.platform.NewMailNotifier
+import com.sonicstarsolutions.agentic.inbox.platform.NewMailScheduler
+import com.sonicstarsolutions.agentic.inbox.platform.NoOpNewMailNotifier
+import com.sonicstarsolutions.agentic.inbox.platform.NoOpNewMailScheduler
 import eu.anifantakis.lib.ksafe.KSafe
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
@@ -26,6 +30,8 @@ fun platformModule(context: Context) = module {
     single<AttachmentStore> { AndroidAttachmentStore(context) }
     single<AttachmentOpener> { AndroidAttachmentOpener(context) }
     single<AppInfo> { AndroidAppInfo(context) }
+    single<NewMailNotifier> { NoOpNewMailNotifier }
+    single<NewMailScheduler> { NoOpNewMailScheduler }
     single<AppDatabase> {
         val appContext = context.applicationContext
         Room.databaseBuilder<AppDatabase>(

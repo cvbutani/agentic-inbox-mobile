@@ -1,6 +1,10 @@
 package com.sonicstarsolutions.agentic.inbox.domain.usecase
 
+import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.domain.model.Credentials
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailNotifier
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailScheduler
+import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNewMailStateStorage
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeCredentialsRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeFolderRepository
@@ -19,10 +23,28 @@ class SignOutUseCaseTest {
     private val folderRepository = FakeFolderRepository()
     private val emailRepository = FakeEmailRepository()
 
+    private val scheduler = FakeNewMailScheduler()
+    private val notifier = FakeNewMailNotifier()
+    private val newMailState = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
+
     private val signOut = SignOutUseCase(
         clearCredentials = ClearCredentialsUseCase(credentialsRepository),
         clearLocalCache = ClearLocalCacheUseCase(mailboxRepository, folderRepository, emailRepository),
+        stopNewMailChecks = StopNewMailChecksUseCase(scheduler, newMailState, notifier),
     )
+
+    @Test
+    fun `stops background mail checks and forgets what was seen`() = runTest {
+        // Otherwise the next account to sign in would be checked on the previous one's schedule,
+        // against the previous one's watermarks.
+        newMailState.advanceWatermark("a", 1_000)
+
+        signOut()
+
+        assertEquals(listOf("cancel()"), scheduler.calls)
+        assertEquals(null, newMailState.watermark("a"))
+        assertEquals(1, notifier.clearAllCalls)
+    }
 
     @Test
     fun `clears the stored credentials`() = runTest {

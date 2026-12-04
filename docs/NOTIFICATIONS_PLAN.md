@@ -1,6 +1,6 @@
 # Plan: new-mail notifications by background polling
 
-Status: **Phase 0 done (Android verified; iOS not built yet).** All four decisions accepted as recommended
+Status: **Phases 0 and 1 done (Android verified; iOS not built yet).** All four decisions accepted as recommended
 on 2026-11-30. Items marked **(verify)** are inferred from code and must be checked on a device.
 
 ## Why polling
@@ -41,8 +41,8 @@ All four were decided on 2026-11-30, as recommended.
 2. **Notification content (decided).** Sender and subject (they never leave the device). On Android use
    `VISIBILITY_PRIVATE` with a public version that reads "New mail", so the lock screen follows the user's
    system setting. iOS does the same through its "Show previews" setting.
-3. **Many new messages (decided).** Up to 5 individual notifications per mailbox per check, then one
-   summary ("12 new messages in hello@example.com"), grouped per mailbox.
+3. **Many new messages (decided).** Up to 5 new messages in a mailbox show individually; more than 5 show one
+   summary instead ("12 new messages in hello@example.com"). Grouped per mailbox.
 4. **Android channels (decided).** One channel, "New mail", with one group per mailbox. A channel per
    mailbox would give the OS per-mailbox controls but duplicate our own setting.
 
@@ -148,6 +148,20 @@ done on Windows): build it in Xcode before Phase 4.
 | 1.4 | Opening a mailbox's Inbox advances its watermark and clears its notifications. | `InboxViewModelTest` |
 
 Exit: all of this is tested without any platform code.
+
+Done. How it landed:
+
+- The watermark is the received time alone (no message id).
+- A check reads the first 50 Inbox rows, so a summary counts at most 50.
+- Sign-out stops checks, forgets watermarks and clears notifications (`StopNewMailChecksUseCase`).
+- `NewMailNotifier` and `NewMailScheduler` are bound to no-ops in both platform modules until Phases 3 and 4.
+- `RefreshNewMailChecksUseCase` has no caller yet: Phase 2 calls it after each settings change, and app
+  start should too.
+- `NewMailChecker.isAppInForeground` defaults to false; Phase 3 must supply it.
+- Known gap: offline, `getEmails` answers from the cache, so the run counts as a check and the mailbox
+  waits one more interval. The Android job requires a network, which covers most of it.
+- `demoRepositoryModule` has the two new repositories. It was already unable to start (duplicate
+  `LiveUpdates`, no `SwipeSettingsRepository` or `LastSenderStore`), and that is not fixed here.
 
 ### Phase 2: Settings UI (1 day)
 

@@ -8,6 +8,10 @@ import com.sonicstarsolutions.agentic.inbox.data.local.IosAttachmentStore
 import com.sonicstarsolutions.agentic.inbox.data.local.buildWithDefaults
 import com.sonicstarsolutions.agentic.inbox.platform.AppInfo
 import com.sonicstarsolutions.agentic.inbox.platform.AttachmentOpener
+import com.sonicstarsolutions.agentic.inbox.platform.NewMailNotifier
+import com.sonicstarsolutions.agentic.inbox.platform.NewMailScheduler
+import com.sonicstarsolutions.agentic.inbox.platform.NoOpNewMailNotifier
+import com.sonicstarsolutions.agentic.inbox.platform.NoOpNewMailScheduler
 import com.sonicstarsolutions.agentic.inbox.platform.IosAppInfo
 import com.sonicstarsolutions.agentic.inbox.platform.IosAttachmentOpener
 import eu.anifantakis.lib.ksafe.KSafe
@@ -29,6 +33,8 @@ val platformSettingsDataStoreModule = module {
     single<AttachmentStore> { IosAttachmentStore() }
     single<AttachmentOpener> { IosAttachmentOpener() }
     single<AppInfo> { IosAppInfo() }
+    single<NewMailNotifier> { NoOpNewMailNotifier }
+    single<NewMailScheduler> { NoOpNewMailScheduler }
     single<AppDatabase> {
         Room.databaseBuilder<AppDatabase>(name = "${documentDirectory()}/$DATABASE_NAME").buildWithDefaults()
     }

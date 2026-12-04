@@ -30,6 +30,10 @@ import com.sonicstarsolutions.agentic.inbox.testutil.FakeDraftRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeFolderRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailNotifier
+import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNewMailStateStorage
+import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.MarkInboxSeenUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetDomainEmailsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetDomainFoldersUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxesUseCase
@@ -93,6 +97,8 @@ class InboxViewModelTest {
         liveUpdates: FakeLiveUpdates = FakeLiveUpdates(),
         mailboxRepository: FakeMailboxRepository = FakeMailboxRepository(),
         domain: String? = null,
+        newMailState: NewMailStateRepositoryImpl = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage()),
+        newMailNotifier: FakeNewMailNotifier = FakeNewMailNotifier(),
     ): InboxViewModel = InboxViewModel(
         getEmails = GetEmailsUseCase(repository),
         getFolders = GetFoldersUseCase(folderRepository),
@@ -117,6 +123,7 @@ class InboxViewModelTest {
             GetMailboxesUseCase(mailboxRepository),
             ObserveLiveUpdatesUseCase(liveUpdates),
         ),
+        markInboxSeen = MarkInboxSeenUseCase(newMailState, newMailNotifier),
         // Stands in for the app-lifetime scope; shares the test's virtual clock so the undo
         // window can be advanced past.
         externalScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
@@ -134,6 +141,68 @@ class InboxViewModelTest {
         mode = "NEW",
         updatedAt = 1L,
     )
+
+    private fun inboxReturning(vararg emails: EmailSummary) = FakeEmailRepository(
+        handler = { _, folder, _, _ ->
+            Result.success(EmailPage(if (folder == SystemFolders.INBOX) emails.toList() else emptyList(), emails.size))
+        },
+    )
+
+    private fun millis(date: String) = kotlin.time.Instant.parse(date).toEpochMilliseconds()
+
+    @Test
+    fun `opening the inbox marks it seen and clears this mailbox's notifications`() = runTest {
+        val state = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
+        val notifier = FakeNewMailNotifier()
+
+        buildViewModel(
+            inboxReturning(summary("m1").copy(date = "2026-07-16T09:00:00Z")),
+            newMailState = state,
+            newMailNotifier = notifier,
+        )
+        advanceUntilIdle()
+
+        assertEquals(millis("2026-07-16T09:00:00Z"), state.watermark("mb1"))
+        assertEquals(listOf("mb1"), notifier.clearedMailboxes.distinct())
+    }
+
+    @Test
+    fun `a refresh of the inbox moves the watermark to mail that arrived meanwhile`() = runTest {
+        val state = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
+        var newest = "2026-07-16T09:00:00Z"
+        val repository = FakeEmailRepository(
+            handler = { _, _, _, _ -> Result.success(EmailPage(listOf(summary("m1").copy(date = newest)), 1)) },
+        )
+        val viewModel = buildViewModel(repository, newMailState = state)
+        advanceUntilIdle()
+
+        newest = "2026-07-16T12:00:00Z"
+        viewModel.onRefresh()
+        advanceUntilIdle()
+
+        assertEquals(millis("2026-07-16T12:00:00Z"), state.watermark("mb1"))
+    }
+
+    @Test
+    fun `other folders do not mark the inbox seen`() = runTest {
+        val state = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
+        val viewModel = buildViewModel(
+            FakeEmailRepository(
+                handler = { _, folder, _, _ ->
+                    Result.success(EmailPage(if (folder == SystemFolders.SENT) listOf(summary("s1")) else emptyList(), 1))
+                },
+            ),
+            newMailState = state,
+        )
+        advanceUntilIdle()
+        // Opening the inbox of an empty mailbox sets nothing to compare against.
+        assertEquals(null, state.watermark("mb1"))
+
+        viewModel.selectFolder(SystemFolders.defaults.first { it.id == SystemFolders.SENT })
+        advanceUntilIdle()
+
+        assertEquals(null, state.watermark("mb1"))
+    }
 
     @Test
     fun `drafts for this mailbox are observed into state`() = runTest {
