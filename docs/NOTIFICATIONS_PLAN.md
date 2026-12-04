@@ -1,6 +1,6 @@
 # Plan: new-mail notifications by background polling
 
-Status: **Phases 0 to 2 done (Android verified; iOS Kotlin compiles, app not built in Xcode).** All four decisions accepted as recommended
+Status: **Phases 0 to 3 done (Android verified; iOS Kotlin compiles, app not built in Xcode).** All four decisions accepted as recommended
 on 2026-11-30. Items marked **(verify)** are inferred from code and must be checked on a device.
 
 ## Why polling
@@ -188,6 +188,19 @@ Done. How it landed:
 | 3.1 | `NewMailWorker` (CoroutineWorker) calls `NewMailChecker`; `WorkManagerNotificationScheduler`. | `work-testing` `TestListenableWorkerBuilder` |
 | 3.2 | `AndroidNewMailNotifier`: channel, group per mailbox, private lock-screen version, tap opens the thread. | Robolectric or instrumented test of the built `Notification` |
 | 3.3 | Manifest permission; deep link from intent extras into `Navigator`. | `NavigatorTest` for the deep-link entry |
+
+Done. How it landed:
+
+- WorkManager 2.11.2. The worker calls `RunBackgroundMailCheckUseCase`, which loads the stored
+  credentials first (a background process has none); Phase 4 reuses it.
+- Notice wording lives in commonMain (`NewMailBatch.notices()` and `summary()`) for iOS to reuse.
+- A tap goes through `NotificationRouter` to `Navigator.openMail`, which waits for the splash screen.
+- A run while the app is on screen notifies nothing but takes missing baselines. Without that the first
+  periodic run was wasted and the first notification came two intervals late.
+- The worker, scheduler and notifier have no automated tests: the host test setup has no Android runtime.
+- Checked on emulator-5554 with demo data and a temporary one-off job: grouped notifications, tap from a
+  running and a killed app, Back to the inbox. **Not checked:** a real server, a real 15 to 30 minute
+  period, a locked screen, a reboot, the more-than-five summary.
 
 Exit: on emulator-5554, new mail sent to a test mailbox shows a notification within one interval, and
 tapping it opens the thread.

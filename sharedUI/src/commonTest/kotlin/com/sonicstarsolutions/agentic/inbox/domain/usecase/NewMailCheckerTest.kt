@@ -87,12 +87,35 @@ class NewMailCheckerTest {
 
     @Test
     fun `does nothing while the app is on screen, where live updates already cover it`() = runTest {
+        state.advanceWatermark("a", 0)
+        state.advanceWatermark("b", 0)
+        setInbox("a", mail("m1", 0))
         foreground = true
 
         val result = checker.check()
 
         assertEquals(CheckResult.Skipped, result)
         assertTrue(emails.calls.isEmpty())
+        assertTrue(notifier.batches.isEmpty())
+    }
+
+    @Test
+    fun `a run on screen still takes the missing baselines, so the next one can notify`() = runTest {
+        // The first periodic run fires as soon as notifications are turned on, with the app open.
+        // Skipping it outright would push the first notification two intervals away.
+        setInbox("a", mail("old", 0))
+        foreground = true
+
+        assertEquals(CheckResult.Skipped, checker.check())
+        assertEquals(t0, state.watermark("a"))
+        assertTrue(notifier.batches.isEmpty())
+
+        foreground = false
+        now += 31 * minute
+        setInbox("a", mail("new", 10), mail("old", 0))
+        checker.check()
+
+        assertEquals(listOf("new"), notifier.batches.single().messages.map { it.id })
     }
 
     @Test

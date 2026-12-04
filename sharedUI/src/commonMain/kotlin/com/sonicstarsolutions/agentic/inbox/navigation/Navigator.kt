@@ -2,6 +2,7 @@ package com.sonicstarsolutions.agentic.inbox.navigation
 
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import com.sonicstarsolutions.agentic.inbox.domain.model.MailTarget
 
 /**
  * Wraps back-stack mutations so every call site goes through the same, correct primitives
@@ -34,5 +35,17 @@ class Navigator(val backStack: NavBackStack<NavKey>) {
             backStack.removeAt(backStack.lastIndex)
         }
         backStack[0] = destination
+    }
+
+    /**
+     * Shows [target] from wherever the user is, with the mailbox picker and that inbox behind it.
+     * Returns false, changing nothing, while the app is still starting or signed out.
+     */
+    fun openMail(target: MailTarget): Boolean {
+        if (backStack.any { it == Splash || it == Onboarding }) return false
+        replaceRoot(MailboxPicker)
+        goTo(Inbox(target.mailboxId, target.mailboxName))
+        target.emailId?.let { goTo(EmailThread(target.mailboxId, it, target.threadId)) }
+        return true
     }
 }

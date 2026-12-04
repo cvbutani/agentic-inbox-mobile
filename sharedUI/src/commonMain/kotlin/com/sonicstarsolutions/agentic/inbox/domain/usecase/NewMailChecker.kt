@@ -1,9 +1,11 @@
 package com.sonicstarsolutions.agentic.inbox.domain.usecase
 
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
+import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailBatch
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
 import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
+import com.sonicstarsolutions.agentic.inbox.domain.model.displayName
 import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.MailboxRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NewMailStateRepository
@@ -14,7 +16,7 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 sealed interface CheckResult {
-    /** Nothing to do: notifications are off, or the app is on screen. */
+    /** Nothing was notified by design: notifications are off, or the app is on screen. */
     data object Skipped : CheckResult
 
     /** The mailbox list could not be loaded; the whole run is worth retrying. */
@@ -38,7 +40,8 @@ class NewMailChecker(
     private val isAppInForeground: () -> Boolean = { false },
 ) {
     suspend fun check(): CheckResult {
-        if (isAppInForeground()) return CheckResult.Skipped
+        // On screen, nothing is notified; the run only takes baselines that are still missing.
+        val onScreen = isAppInForeground()
         val config = settings.current()
         if (!config.enabled) return CheckResult.Skipped
         val all = mailboxes.getMailboxes().getOrElse { return CheckResult.Failed }
@@ -48,8 +51,10 @@ class NewMailChecker(
         var notified = 0
         var failed = 0
         for (mailbox in all) {
-            if (!config.isEnabledFor(mailbox.id) || !isDue(mailbox.id, config, startedAt)) continue
-            val count = checkMailbox(mailbox.id, mailbox.email, startedAt)
+            if (!config.isEnabledFor(mailbox.id)) continue
+            val wanted = if (onScreen) state.watermark(mailbox.id) == null else isDue(mailbox.id, config, startedAt)
+            if (!wanted) continue
+            val count = checkMailbox(mailbox, startedAt)
             if (count == null) {
                 failed++
             } else {
@@ -57,7 +62,7 @@ class NewMailChecker(
                 notified += count
             }
         }
-        return CheckResult.Done(checked = checked, notified = notified, failed = failed)
+        return if (onScreen) CheckResult.Skipped else CheckResult.Done(checked, notified, failed)
     }
 
     private suspend fun isDue(mailboxId: String, config: NotificationSettings, at: Long): Boolean {
@@ -66,7 +71,8 @@ class NewMailChecker(
     }
 
     /** How many messages were notified, or null if the mailbox could not be checked. */
-    private suspend fun checkMailbox(mailboxId: String, address: String, at: Long): Int? {
+    private suspend fun checkMailbox(mailbox: Mailbox, at: Long): Int? {
+        val mailboxId = mailbox.id
         val page = emails.getEmails(mailboxId, SystemFolders.INBOX, page = 1, limit = CHECK_LIMIT)
             .getOrElse { return null }
         val watermark = state.watermark(mailboxId)
@@ -80,7 +86,7 @@ class NewMailChecker(
         }
         if (fresh.isNotEmpty()) {
             try {
-                notifier.notify(NewMailBatch(mailboxId, address, fresh))
+                notifier.notify(NewMailBatch(mailboxId, mailbox.email, fresh, mailbox.displayName))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -16,6 +16,8 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.ClearLocalCacheUseCas
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SignOutUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.MarkInboxSeenUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.NewMailChecker
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.RunBackgroundMailCheckUseCase
+import com.sonicstarsolutions.agentic.inbox.platform.AppVisibility
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshNewMailChecksUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.StopNewMailChecksUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateFolderUseCase
@@ -70,8 +72,12 @@ val useCaseModule = module {
     singleOf(::SignOutUseCase)
     singleOf(::MarkInboxSeenUseCase)
     singleOf(::RefreshNewMailChecksUseCase)
-    // Written out because the clock and foreground check are defaulted, not injected.
-    single { NewMailChecker(get(), get(), get(), get(), get()) }
+    singleOf(::RunBackgroundMailCheckUseCase)
+    // Written out because the clock is defaulted, not injected.
+    single {
+        val visibility = get<AppVisibility>()
+        NewMailChecker(get(), get(), get(), get(), get(), isAppInForeground = { visibility.isForeground })
+    }
     singleOf(::LoadCredentialsUseCase)
     singleOf(::ValidateConnectionUseCase)
     singleOf(::GetMailboxesUseCase)
