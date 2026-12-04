@@ -1,6 +1,6 @@
 # Plan: new-mail notifications by background polling
 
-Status: **Phases 0 and 1 done (Android verified; iOS not built yet).** All four decisions accepted as recommended
+Status: **Phases 0 to 2 done (Android verified; iOS Kotlin compiles, app not built in Xcode).** All four decisions accepted as recommended
 on 2026-11-30. Items marked **(verify)** are inferred from code and must be checked on a device.
 
 ## Why polling
@@ -170,6 +170,16 @@ Done. How it landed:
 | 2.1 | App Settings: a "Notifications" section with the switch, then a default-interval row. Turning it on asks for permission. If permission is denied, show a row that explains this and opens the system settings. On iOS, add the note "iOS decides exactly when to check." | `AppSettingsViewModelTest` with a fake `NotificationPermission` |
 | 2.2 | Mailbox Settings: a "Notifications" section with an on/off switch and an interval row ("Use default (30 min)" plus the choices). The section is disabled, with a hint, while the global switch is off. | `MailboxSettingsViewModelTest` |
 | 2.3 | `NotificationPermission` expect/actual (status, request, open system settings). | Fake in commonTest |
+
+Done. How it landed:
+
+- Separate `NotificationSettingsViewModel` and `MailboxNotificationsViewModel`, following
+  `SwipeSettingsViewModel`: device preferences apply at once, outside the mailbox form's Save.
+- `NotificationPermission` is an interface bound per platform, not expect/actual. On Android the activity
+  lends it the system prompt. `POST_NOTIFICATIONS` is already in the manifest.
+- The iOS timing note comes from `AppInfo.backgroundTimingNote`.
+- The mailbox list screen re-syncs the schedule on load, create and delete, which also covers signing in again.
+- Until Phase 3 the switch saves and asks permission, but nothing is ever shown. Don't release between the two.
 
 ### Phase 3: Android (1 day)
 

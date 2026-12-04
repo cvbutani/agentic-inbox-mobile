@@ -10,14 +10,15 @@ class RefreshNewMailChecksUseCase(
     private val mailboxes: MailboxRepository,
     private val scheduler: NewMailScheduler,
 ) {
-    suspend operator fun invoke() {
+    /** Pass [knownMailboxIds] when the list is already at hand, to save a request. */
+    suspend operator fun invoke(knownMailboxIds: List<String>? = null) {
         val config = settings.current()
         if (!config.enabled) {
             scheduler.cancel()
             return
         }
         // Without the list nothing is known, so whatever is scheduled stays.
-        val ids = mailboxes.getMailboxes().getOrNull()?.map { it.id } ?: return
+        val ids = knownMailboxIds ?: mailboxes.getMailboxes().getOrNull()?.map { it.id } ?: return
         val interval = config.shortestInterval(ids)
         if (interval == null) scheduler.cancel() else scheduler.schedule(interval)
     }

@@ -8,6 +8,8 @@ import com.sonicstarsolutions.agentic.inbox.data.local.IosAttachmentStore
 import com.sonicstarsolutions.agentic.inbox.data.local.buildWithDefaults
 import com.sonicstarsolutions.agentic.inbox.platform.AppInfo
 import com.sonicstarsolutions.agentic.inbox.platform.AttachmentOpener
+import com.sonicstarsolutions.agentic.inbox.platform.IosNotificationPermission
+import com.sonicstarsolutions.agentic.inbox.platform.NotificationPermission
 import com.sonicstarsolutions.agentic.inbox.platform.NewMailNotifier
 import com.sonicstarsolutions.agentic.inbox.platform.NewMailScheduler
 import com.sonicstarsolutions.agentic.inbox.platform.NoOpNewMailNotifier
@@ -35,6 +37,7 @@ val platformSettingsDataStoreModule = module {
     single<AppInfo> { IosAppInfo() }
     single<NewMailNotifier> { NoOpNewMailNotifier }
     single<NewMailScheduler> { NoOpNewMailScheduler }
+    single<NotificationPermission> { IosNotificationPermission() }
     single<AppDatabase> {
         Room.databaseBuilder<AppDatabase>(name = "${documentDirectory()}/$DATABASE_NAME").buildWithDefaults()
     }

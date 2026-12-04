@@ -6,6 +6,10 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteMailboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetAllowedDomainsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxesUseCase
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailScheduler
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeNotificationSettingsRepository
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshNewMailChecksUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,12 +48,30 @@ class MailboxPickerViewModelTest {
 
     private fun buildViewModel(
         mailboxRepository: FakeMailboxRepository = FakeMailboxRepository(),
+        notificationSettings: FakeNotificationSettingsRepository = FakeNotificationSettingsRepository(),
+        scheduler: FakeNewMailScheduler = FakeNewMailScheduler(),
     ): MailboxPickerViewModel = MailboxPickerViewModel(
         getMailboxes = GetMailboxesUseCase(mailboxRepository),
         createMailboxUseCase = CreateMailboxUseCase(mailboxRepository),
         getAllowedDomains = GetAllowedDomainsUseCase(mailboxRepository),
         deleteMailboxUseCase = DeleteMailboxUseCase(mailboxRepository),
+        refreshNewMailChecks = RefreshNewMailChecksUseCase(notificationSettings, mailboxRepository, scheduler),
     )
+
+    @Test
+    fun `loading the mailboxes brings background checks in line`() = runTest {
+        // Covers signing in again, when the settings are still on but nothing is scheduled.
+        val scheduler = FakeNewMailScheduler()
+        val viewModel = buildViewModel(
+            FakeMailboxRepository(result = Result.success(listOf(Mailbox(id = "mb1", email = "a@example.dev", name = "A")))),
+            notificationSettings = FakeNotificationSettingsRepository(NotificationSettings(enabled = true)),
+            scheduler = scheduler,
+        )
+
+        viewModel.awaitLoaded()
+
+        assertEquals(listOf("schedule(30)"), scheduler.calls)
+    }
 
     @Test
     fun `refresh populates mailboxes on success`() = runTest {

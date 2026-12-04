@@ -11,6 +11,8 @@ import com.sonicstarsolutions.agentic.inbox.platform.AndroidAppInfo
 import com.sonicstarsolutions.agentic.inbox.platform.AndroidAttachmentOpener
 import com.sonicstarsolutions.agentic.inbox.platform.AppInfo
 import com.sonicstarsolutions.agentic.inbox.platform.AttachmentOpener
+import com.sonicstarsolutions.agentic.inbox.platform.AndroidNotificationPermission
+import com.sonicstarsolutions.agentic.inbox.platform.NotificationPermission
 import com.sonicstarsolutions.agentic.inbox.platform.NewMailNotifier
 import com.sonicstarsolutions.agentic.inbox.platform.NewMailScheduler
 import com.sonicstarsolutions.agentic.inbox.platform.NoOpNewMailNotifier
@@ -32,6 +34,8 @@ fun platformModule(context: Context) = module {
     single<AppInfo> { AndroidAppInfo(context) }
     single<NewMailNotifier> { NoOpNewMailNotifier }
     single<NewMailScheduler> { NoOpNewMailScheduler }
+    single { AndroidNotificationPermission(context.applicationContext) }
+    single<NotificationPermission> { get<AndroidNotificationPermission>() }
     single<AppDatabase> {
         val appContext = context.applicationContext
         Room.databaseBuilder<AppDatabase>(
