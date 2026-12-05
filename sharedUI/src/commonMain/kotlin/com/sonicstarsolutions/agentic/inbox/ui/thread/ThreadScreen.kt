@@ -63,6 +63,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -434,6 +437,9 @@ private fun MoveToFolderSheet(
     }
 }
 
+/** Star and read toggles in a message header. */
+private val HeaderIconButtonSize = 36.dp
+
 @Composable
 private fun MessageCard(
     message: EmailDetail,
@@ -517,9 +523,12 @@ private fun MessageCard(
                         if (isDraft) {
                             DraftLabel()
                         }
-                        // No size overrides: IconButton's default 48dp minimum touch target is
-                        // the accessibility floor.
-                        IconButton(onClick = onToggleStarred) {
+                        // 36dp buttons, flush in their own Row, with the 48dp minimum switched off
+                        // here: at 48dp the pair sat far apart and made this line tall enough to
+                        // push the recipients line well down. A deliberate density trade-off.
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                        Row {
+                        IconButton(onClick = onToggleStarred, modifier = Modifier.size(HeaderIconButtonSize)) {
                             Icon(
                                 imageVector = if (message.starred) Icons.Default.Star else Icons.Default.StarBorder,
                                 contentDescription = if (message.starred) "Unstar" else "Star",
@@ -528,7 +537,7 @@ private fun MessageCard(
                             )
                         }
                         if (expanded && !isDraft) {
-                            IconButton(onClick = onToggleRead, enabled = !actionInProgress) {
+                            IconButton(onClick = onToggleRead, enabled = !actionInProgress, modifier = Modifier.size(HeaderIconButtonSize)) {
                                 Icon(
                                     imageVector = if (message.read) Icons.Default.MarkEmailUnread else Icons.Default.MarkEmailRead,
                                     contentDescription = if (message.read) "Mark as unread" else "Mark as read",
@@ -536,6 +545,8 @@ private fun MessageCard(
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
+                        }
+                        }
                         }
                     }
 

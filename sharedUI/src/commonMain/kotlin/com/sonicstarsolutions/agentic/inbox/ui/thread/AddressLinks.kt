@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
@@ -15,7 +17,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,6 +28,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sonicstarsolutions.agentic.inbox.util.EmailAddressUtils
+
+
+/**
+ * Height of each address line, and so of each name's tap area: about one line of bodySmall, so
+ * an open header is as dense as a closed one. Below the 48dp floor on purpose; at 48dp every
+ * line carried ~16dp of empty space above and below its text.
+ */
+private val AddressRowHeight = 24.dp
 
 /** What picking a person's name does: the menu offers these two. */
 internal class AddressActions(
@@ -51,13 +60,18 @@ internal fun AddressLine(
 ) {
     if (people.isEmpty()) return
     Row(modifier = modifier, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // As wide as the word itself: a shared column sized for "reply-to" left a wide gap after
+        // "to". The label is not a tap target, so it takes no touch-target padding.
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.minimumInteractiveComponentSize().padding(0.dp),
+            maxLines = 1,
+            modifier = Modifier
+                .heightIn(min = AddressRowHeight)
+                .wrapContentHeight(Alignment.CenterVertically),
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.Center) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             people.forEachIndexed { index, person ->
                 AddressLink(
                     person = person,
@@ -85,6 +99,7 @@ internal fun AddressLink(
     var open by remember { mutableStateOf(false) }
     val own = ownEmail != null && person.address.equals(ownEmail, ignoreCase = true)
     val shown = if (own && person.name == null) "You" else person.label
+    val searchName = if (own && person.name == null) person.address else shown
     Box(modifier = modifier) {
         Text(
             text = if (trailingComma) "$shown," else shown,
@@ -92,9 +107,12 @@ internal fun AddressLink(
             color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            // A full line tall to tap, but only as wide as the name and start-aligned:
+            // minimumInteractiveComponentSize also forced 48dp of width and centred short names.
             modifier = Modifier
+                .heightIn(min = AddressRowHeight)
                 .clickable(role = Role.Button, onClickLabel = "Address options for ${person.address}") { open = true }
-                .minimumInteractiveComponentSize(),
+                .wrapContentHeight(Alignment.CenterVertically),
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             // The address itself heads the menu: names can be misleading, the address is what is copied.
@@ -110,7 +128,8 @@ internal fun AddressLink(
                 onClick = { open = false; actions.onCopy(person.address) },
             )
             DropdownMenuItem(
-                text = { Text(if (isSender) "Search mail from $shown" else "Search for $shown") },
+                // "Search for You" says nothing; the address does.
+                text = { Text(if (isSender) "Search mail from $searchName" else "Search for $searchName") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 onClick = {
                     open = false
