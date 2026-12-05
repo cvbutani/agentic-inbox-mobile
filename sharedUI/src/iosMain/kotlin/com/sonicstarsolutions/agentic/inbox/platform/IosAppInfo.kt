@@ -8,4 +8,6 @@ class IosAppInfo : AppInfo {
         (NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String)
             ?.takeIf { it.isNotBlank() }
             ?: AppInfo.UNKNOWN_VERSION
+
+    override val backgroundTimingNote: String = "iOS decides exactly when to check, so alerts can arrive late."
 }

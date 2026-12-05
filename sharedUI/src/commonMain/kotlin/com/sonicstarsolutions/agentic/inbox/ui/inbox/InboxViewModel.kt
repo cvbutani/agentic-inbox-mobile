@@ -28,6 +28,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteFolderUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetEmailsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetFoldersUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.MarkInboxSeenUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.MoveEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveLiveUpdatesUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveDraftsUseCase
@@ -141,6 +142,7 @@ class InboxViewModel(
     private val getDomainEmails: GetDomainEmailsUseCase,
     private val getDomainFolders: GetDomainFoldersUseCase,
     private val observeDomainLiveUpdates: ObserveDomainLiveUpdatesUseCase,
+    private val markInboxSeen: MarkInboxSeenUseCase,
     /**
      * Outlives this ViewModel. A staged delete has already been reported to the user as done, so
      * its commit must not be cancelled just because the screen went away inside the undo
@@ -170,8 +172,18 @@ class InboxViewModel(
         observeDrafts()
     }
 
-    /** One page of whatever the list is showing: the open label's emails, else the current folder's. */
+    /** [requestPage], and when it is the top of the Inbox, record that the user has now seen it. */
     private suspend fun fetchPage(page: Int): Result<EmailPage> {
+        val isTopOfInbox = page == 1 &&
+            _state.value.currentLabel == null &&
+            _state.value.currentFolder.id == SystemFolders.INBOX
+        val result = requestPage(page)
+        if (isTopOfInbox) result.onSuccess { markInboxSeen(mailboxId, it.emails) }
+        return result
+    }
+
+    /** One page of whatever the list is showing: the open label's emails, else the current folder's. */
+    private suspend fun requestPage(page: Int): Result<EmailPage> {
         domain?.let { domain ->
             // Page 1 is always the start; after that the server's cursor says where to continue.
             val cursor = if (page == 1) null else _state.value.nextCursor

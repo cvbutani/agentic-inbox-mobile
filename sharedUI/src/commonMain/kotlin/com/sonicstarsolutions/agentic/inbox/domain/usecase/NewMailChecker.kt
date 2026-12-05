@@ -1,0 +1,118 @@
+package com.sonicstarsolutions.agentic.inbox.domain.usecase
+
+import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
+import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
+import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailBatch
+import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
+import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
+import com.sonicstarsolutions.agentic.inbox.domain.model.displayName
+import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
+import com.sonicstarsolutions.agentic.inbox.domain.repository.MailboxRepository
+import com.sonicstarsolutions.agentic.inbox.domain.repository.NewMailStateRepository
+import com.sonicstarsolutions.agentic.inbox.domain.repository.NotificationSettingsRepository
+import com.sonicstarsolutions.agentic.inbox.platform.NewMailNotifier
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+sealed interface CheckResult {
+    /** Nothing was notified by design: notifications are off, or the app is on screen. */
+    data object Skipped : CheckResult
+
+    /** The mailbox list could not be loaded; the whole run is worth retrying. */
+    data object Failed : CheckResult
+
+    data class Done(val checked: Int, val notified: Int, val failed: Int) : CheckResult
+}
+
+/**
+ * One background run: looks at the Inbox of every mailbox that is due and notifies for unread
+ * mail newer than that mailbox's watermark.
+ */
+class NewMailChecker(
+    private val settings: NotificationSettingsRepository,
+    private val mailboxes: MailboxRepository,
+    private val emails: EmailRepository,
+    private val state: NewMailStateRepository,
+    private val notifier: NewMailNotifier,
+    private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /** On screen, the live updates already show new mail. */
+    private val isAppInForeground: () -> Boolean = { false },
+) {
+    suspend fun check(): CheckResult {
+        // On screen, nothing is notified; the run only takes baselines that are still missing.
+        val onScreen = isAppInForeground()
+        val config = settings.current()
+        if (!config.enabled) return CheckResult.Skipped
+        val all = mailboxes.getMailboxes().getOrElse { return CheckResult.Failed }
+
+        val startedAt = now()
+        var checked = 0
+        var notified = 0
+        var failed = 0
+        for (mailbox in all) {
+            if (!config.isEnabledFor(mailbox.id)) continue
+            val wanted = if (onScreen) state.watermark(mailbox.id) == null else isDue(mailbox.id, config, startedAt)
+            if (!wanted) continue
+            val count = checkMailbox(mailbox, startedAt)
+            if (count == null) {
+                failed++
+            } else {
+                checked++
+                notified += count
+            }
+        }
+        return if (onScreen) CheckResult.Skipped else CheckResult.Done(checked, notified, failed)
+    }
+
+    private suspend fun isDue(mailboxId: String, config: NotificationSettings, at: Long): Boolean {
+        val last = state.lastCheckedAt(mailboxId) ?: return true
+        return at - last >= config.intervalFor(mailboxId) * MILLIS_PER_MINUTE - DUE_SLACK_MILLIS
+    }
+
+    /** How many messages were notified, or null if the mailbox could not be checked. */
+    private suspend fun checkMailbox(mailbox: Mailbox, at: Long): Int? {
+        val mailboxId = mailbox.id
+        val page = emails.getEmails(mailboxId, SystemFolders.INBOX, page = 1, limit = CHECK_LIMIT)
+            .getOrElse { return null }
+        val watermark = state.watermark(mailboxId)
+        // No watermark means this is the baseline run: existing mail is not news.
+        val fresh = if (watermark == null) {
+            emptyList()
+        } else {
+            page.emails
+                .filter { it.isUnread() && (it.receivedAtMillis() ?: 0) > watermark }
+                .sortedByDescending { it.receivedAtMillis() }
+        }
+        if (fresh.isNotEmpty()) {
+            try {
+                notifier.notify(NewMailBatch(mailboxId, mailbox.email, fresh, mailbox.displayName))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Leave the watermark where it is so the next run tries again.
+                return null
+            }
+        }
+        state.advanceWatermark(mailboxId, page.emails.mapNotNull { it.receivedAtMillis() }.maxOrNull() ?: 0)
+        state.recordCheck(mailboxId, at)
+        return fresh.size
+    }
+
+    private companion object {
+        const val CHECK_LIMIT = 50
+        const val MILLIS_PER_MINUTE = 60_000L
+
+        /** The OS runs periodic work a little early or late; without slack a mailbox checked at
+         * 30:00 would be skipped at 29:50 and wait a whole extra interval. */
+        const val DUE_SLACK_MILLIS = 5 * MILLIS_PER_MINUTE
+    }
+}
+
+/** The message's received time, or null when the server's date cannot be read. */
+internal fun EmailSummary.receivedAtMillis(): Long? =
+    try {
+        Instant.parse(date).toEpochMilliseconds()
+    } catch (e: IllegalArgumentException) {
+        null
+    }

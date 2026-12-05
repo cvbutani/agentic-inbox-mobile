@@ -82,6 +82,7 @@ kotlin {
             implementation(libs.koin.android)
             // FileProvider, for granting viewers/share targets access to cached attachments.
             implementation(libs.androidx.core)
+            implementation(libs.androidx.work.runtime)
         }
 
         iosMain.dependencies {

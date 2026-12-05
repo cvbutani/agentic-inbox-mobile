@@ -1,28 +1,48 @@
 package com.sonicstarsolutions.agentic.inbox
 
+import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowInsetsControllerCompat
-import com.sonicstarsolutions.agentic.inbox.di.platformModule
+import com.sonicstarsolutions.agentic.inbox.platform.androidNotificationPermission
+import com.sonicstarsolutions.agentic.inbox.platform.openFromNotification
 
 class AppActivity : ComponentActivity() {
+    private val notificationPrompt =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            androidNotificationPermission().onPromptAnswered()
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        androidNotificationPermission().attach { notificationPrompt.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        // A restored activity still carries the intent it was first launched with.
+        if (savedInstanceState == null) openFromNotification(intent)
         setContent {
-            App(
-                onThemeChanged = { ThemeChanged(it) },
-                appModule = listOf(platformModule(applicationContext)),
-            )
+            App(onThemeChanged = { ThemeChanged(it) })
         }
+    }
+
+    /** A tap while the app is already open (the activity is singleInstance). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFromNotification(intent)
+    }
+
+    override fun onDestroy() {
+        androidNotificationPermission().detach()
+        super.onDestroy()
     }
 }
 

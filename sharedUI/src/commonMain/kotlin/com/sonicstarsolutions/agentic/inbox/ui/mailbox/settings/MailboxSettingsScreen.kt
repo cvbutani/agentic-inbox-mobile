@@ -73,8 +73,10 @@ fun MailboxSettingsScreen(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
     viewModel: MailboxSettingsViewModel = koinViewModel { parametersOf(mailboxId) },
+    notificationsViewModel: MailboxNotificationsViewModel = koinViewModel { parametersOf(mailboxId) },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val notifications by notificationsViewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(state.message) {
@@ -186,6 +188,13 @@ fun MailboxSettingsScreen(
                     onMailboxChanged = viewModel::onRetentionChanged,
                     onDomainChosen = viewModel::onDomainRetentionChosen,
                 )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                MailboxNotificationsSection(
+                    state = notifications,
+                    onEnabledChanged = notificationsViewModel::onEnabledChanged,
+                    onIntervalChosen = notificationsViewModel::onIntervalChosen,
+                )
             }
         }
     }
@@ -203,22 +212,27 @@ internal fun SectionLabel(text: String) {
 
 /** The whole row toggles, not just the switch — the touch target is the full 56dp+ row. */
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     supporting: String? = null,
+    enabled: Boolean = true,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = label, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (supporting != null) {
                 Text(
                     text = supporting,
@@ -228,7 +242,7 @@ private fun SwitchRow(
             }
         }
         // The Row handles the click; the Switch is purely a visual of that state.
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -291,7 +305,7 @@ private fun AutoDeleteSection(
 
 /** A label with its current value; tapping opens a menu of [choices] (value to text). */
 @Composable
-private fun <T> ChoiceRow(
+internal fun <T> ChoiceRow(
     label: String,
     selectedText: String,
     choices: List<Pair<T, String>>,
@@ -312,7 +326,7 @@ private fun <T> ChoiceRow(
             Text(
                 text = selectedText,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

@@ -1,16 +1,21 @@
 package com.sonicstarsolutions.agentic.inbox.ui.settings
 
+import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.domain.model.BackendInfo
 import com.sonicstarsolutions.agentic.inbox.domain.model.Credentials
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ClearCredentialsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ClearLocalCacheUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveCredentialsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SignOutUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.StopNewMailChecksUseCase
 import com.sonicstarsolutions.agentic.inbox.platform.AppInfo
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeCredentialsRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeFolderRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailNotifier
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailScheduler
+import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNewMailStateStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -57,6 +62,11 @@ class AppSettingsViewModelTest {
         signOut = SignOutUseCase(
             clearCredentials = ClearCredentialsUseCase(credentialsRepository),
             clearLocalCache = ClearLocalCacheUseCase(mailboxRepository, folderRepository, emailRepository),
+            stopNewMailChecks = StopNewMailChecksUseCase(
+                FakeNewMailScheduler(),
+                NewMailStateRepositoryImpl(InMemoryNewMailStateStorage()),
+                FakeNewMailNotifier(),
+            ),
         ),
         appInfo = appInfo,
     )

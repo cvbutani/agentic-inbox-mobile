@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sonicstarsolutions.agentic.inbox.domain.model.AppLinks
 import com.sonicstarsolutions.agentic.inbox.domain.model.BackendInfo
@@ -64,10 +65,18 @@ fun AppSettingsScreen(
     modifier: Modifier = Modifier,
     viewModel: AppSettingsViewModel = koinViewModel(),
     swipeViewModel: SwipeSettingsViewModel = koinViewModel(),
+    notificationsViewModel: NotificationSettingsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val swipeSettings by swipeViewModel.settings.collectAsStateWithLifecycle()
+    val notifications by notificationsViewModel.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+
+    // Coming back from system settings may have changed the notification permission.
+    LifecycleResumeEffect(Unit) {
+        notificationsViewModel.onScreenShown()
+        onPauseOrDispose {}
+    }
 
     LaunchedEffect(state.signedOut) {
         if (state.signedOut) {
@@ -131,6 +140,14 @@ fun AppSettingsScreen(
                     backendName = state.backendName,
                     connectedHost = state.connectedHost,
                     onOpenRepository = { uriHandler.openUri(state.repoUrl) },
+                )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                NotificationsSection(
+                    state = notifications,
+                    onEnabledChanged = notificationsViewModel::onEnabledChanged,
+                    onIntervalChosen = notificationsViewModel::onDefaultIntervalChosen,
+                    onOpenSystemSettings = notificationsViewModel::onOpenSystemSettings,
                 )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))

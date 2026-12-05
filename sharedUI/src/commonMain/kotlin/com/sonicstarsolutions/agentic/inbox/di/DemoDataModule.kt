@@ -433,6 +433,18 @@ val demoRepositoryModule = module {
     single<ThreadRepository> { DemoThreadRepository() }
     single<DraftRepository> { DemoDraftRepository() }
     single<AttachmentRepository> { DemoAttachmentRepository() }
+    // Device-local, so demo mode uses the real ones.
+    single<com.sonicstarsolutions.agentic.inbox.domain.repository.NotificationSettingsRepository> {
+        com.sonicstarsolutions.agentic.inbox.data.repository.NotificationSettingsRepositoryImpl(
+            com.sonicstarsolutions.agentic.inbox.data.local.KSafeNotificationSettingsStorage(get()),
+            scope = get(),
+        )
+    }
+    single<com.sonicstarsolutions.agentic.inbox.domain.repository.NewMailStateRepository> {
+        com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl(
+            com.sonicstarsolutions.agentic.inbox.data.local.KSafeNewMailStateStorage(get()),
+        )
+    }
 }
 
 /** In-memory labels for demo mode. */

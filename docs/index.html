@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agentic Inbox — native email client for your own Cloudflare Worker</title>
-<meta name="description" content="Native Android and iOS email client for the cloudflare/agentic-inbox Worker. Bring your own backend: mail and credentials stay between your device and your Cloudflare account.">
+<meta name="description" content="Native Android and iOS email client for the Sonic Star agentic-inbox Worker. Bring your own backend: mail and credentials stay between your device and your Cloudflare account.">
 <meta name="theme-color" content="#1D3557">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Agentic Inbox">
-<meta property="og:description" content="Native Android and iOS email client for your own cloudflare/agentic-inbox Worker deployment.">
+<meta property="og:description" content="Native Android and iOS email client for your own agentic-inbox Worker deployment.">
 <meta property="og:image" content="https://cvbutani.github.io/agentic-inbox-mobile/assets/icon.png">
 <meta property="og:url" content="https://cvbutani.github.io/agentic-inbox-mobile/">
 <meta name="twitter:card" content="summary">
@@ -40,7 +40,7 @@
     <h1>Your inbox, on your own infrastructure</h1>
     <p class="lede">
       A native Android and iOS email client for the
-      <a href="https://github.com/cloudflare/agentic-inbox">cloudflare/agentic-inbox</a>
+      <a href="https://github.com/SonicStar-Solutions/agentic-inbox">Sonic Star agentic-inbox</a>
       Worker. You deploy the backend; the app just talks to it.
     </p>
 
@@ -104,6 +104,10 @@
         <p>A local Room cache backs the whole app, with optimistic UI so common actions land instantly.</p>
       </div>
       <div class="card">
+        <h3>New-mail notifications</h3>
+        <p>Optional background checks against your own server, with no push service. Choose how often, per mailbox. On iOS the system decides when to check.</p>
+      </div>
+      <div class="card">
         <h3>Adapts to the screen</h3>
         <p>List-detail split view on tablets, a responsive mailbox grid, and full light and dark themes.</p>
       </div>
@@ -118,8 +122,9 @@
         <h3>Deploy the Worker</h3>
         <p>
           Follow the instructions on
+          <a href="https://github.com/SonicStar-Solutions/agentic-inbox">Sonic Star agentic-inbox</a>, a fork of
           <a href="https://github.com/cloudflare/agentic-inbox">cloudflare/agentic-inbox</a>.
-          The app needs no changes to it — it targets the backend exactly as that repo ships it.
+          The app needs this fork: the upstream project lacks features the app expects.
         </p>
       </li>
       <li>
@@ -166,7 +171,7 @@
   <section>
     <h2>Not in this version</h2>
     <p class="sub">
-      The web client AI agent panel, push notifications, and MCP integration are out of scope
+      The web client AI agent panel, server push, and MCP integration are out of scope
       for v1. Despite the name, the mobile app sends nothing to any language model.
     </p>
   </section>
@@ -179,7 +184,7 @@
       <a href="https://github.com/cvbutani/agentic-inbox-mobile">Source</a>
       <a href="https://github.com/cvbutani/agentic-inbox-mobile/issues">Report an issue</a>
       <a href="privacy.html">Privacy policy</a>
-      <a href="https://github.com/cloudflare/agentic-inbox">Backend project</a>
+      <a href="https://github.com/SonicStar-Solutions/agentic-inbox">Backend project</a>
     </div>
     <p>Source code licensed under Apache&nbsp;2.0. The Agentic Inbox name and app icon are not covered by that licence.</p>
     <p>Copyright © 2026 Chirag Butani. Not affiliated with Cloudflare, Inc.</p>

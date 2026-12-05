@@ -9,6 +9,9 @@ interface AppInfo {
     /** The user-visible version, e.g. "1.2.0". Never blank: falls back to [UNKNOWN_VERSION]. */
     val versionName: String
 
+    /** Said next to the notification interval where the system won't honour it; null where it does. */
+    val backgroundTimingNote: String? get() = null
+
     companion object {
         const val UNKNOWN_VERSION = "dev"
     }

@@ -1,6 +1,9 @@
 package com.sonicstarsolutions.agentic.inbox.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -8,6 +11,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import org.koin.compose.koinInject
 import com.sonicstarsolutions.agentic.inbox.ui.compose.ComposeMode
 import com.sonicstarsolutions.agentic.inbox.ui.compose.ComposeScreen
 import com.sonicstarsolutions.agentic.inbox.ui.inbox.InboxListDetailScreen
@@ -32,6 +36,15 @@ import com.sonicstarsolutions.agentic.inbox.ui.thread.ThreadScreen
 fun AppNavHost() {
     val backStack = rememberNavBackStack(appNavConfiguration, Splash)
     val navigator = remember(backStack) { Navigator(backStack) }
+
+    // A tapped notification waits here until the splash screen has decided where the app opens.
+    val router = koinInject<NotificationRouter>()
+    val pendingMail by router.pending.collectAsState()
+    LaunchedEffect(pendingMail, backStack.firstOrNull()) {
+        val target = pendingMail ?: return@LaunchedEffect
+        // Signed out, there is nothing the notification could open.
+        if (navigator.openMail(target) || backStack.firstOrNull() == Onboarding) router.consume()
+    }
 
     NavDisplay(
         backStack = navigator.backStack,

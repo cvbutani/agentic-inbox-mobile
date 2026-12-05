@@ -7,6 +7,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateMailboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteMailboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetAllowedDomainsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxesUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshNewMailChecksUseCase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,7 @@ class MailboxPickerViewModel(
     private val createMailboxUseCase: CreateMailboxUseCase,
     private val getAllowedDomains: GetAllowedDomainsUseCase,
     private val deleteMailboxUseCase: DeleteMailboxUseCase,
+    private val refreshNewMailChecks: RefreshNewMailChecksUseCase,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MailboxPickerUiState())
@@ -56,6 +58,7 @@ class MailboxPickerViewModel(
             viewModelScope.launch(Dispatchers.IO) {
                 getMailboxes()
                     .onSuccess { list ->
+                        syncNewMailChecks(list)
                         _state.update {
                             it.copy(
                                 loading = false,
@@ -77,6 +80,12 @@ class MailboxPickerViewModel(
         }
     }
 
+    /** The mailboxes decide what the background check has to cover; this also restores the
+     * schedule after signing in again. */
+    private fun syncNewMailChecks(mailboxes: List<Mailbox>) {
+        viewModelScope.launch { refreshNewMailChecks(mailboxes.map { it.id }) }
+    }
+
     fun createMailbox(email: String, name: String) {
         val trimmedEmail = email.trim()
         val trimmedName = name.trim()
@@ -90,6 +99,7 @@ class MailboxPickerViewModel(
             createMailboxUseCase(trimmedEmail, trimmedName)
                 .onSuccess { mailbox ->
                     _state.update { it.copy(creatingMailbox = false, mailboxes = it.mailboxes + mailbox, mailboxCreated = true) }
+                    syncNewMailChecks(_state.value.mailboxes)
                 }
                 .onFailure { t ->
                     _state.update {
@@ -112,6 +122,7 @@ class MailboxPickerViewModel(
                     _state.update {
                         it.copy(deletingMailbox = false, mailboxes = it.mailboxes.filterNot { m -> m.id == mailboxId }, mailboxDeleted = true)
                     }
+                    syncNewMailChecks(_state.value.mailboxes)
                 }
                 .onFailure { t ->
                     _state.update {

@@ -4,7 +4,9 @@ import com.sonicstarsolutions.agentic.inbox.ui.compose.ComposeMode
 import com.sonicstarsolutions.agentic.inbox.ui.compose.ComposeViewModel
 import com.sonicstarsolutions.agentic.inbox.ui.inbox.InboxViewModel
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.picker.MailboxPickerViewModel
+import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.MailboxNotificationsViewModel
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.MailboxSettingsViewModel
+import com.sonicstarsolutions.agentic.inbox.ui.settings.NotificationSettingsViewModel
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.SwipeSettingsViewModel
 import com.sonicstarsolutions.agentic.inbox.ui.onboarding.OnboardingViewModel
 import com.sonicstarsolutions.agentic.inbox.ui.scheduled.ScheduledViewModel
@@ -23,13 +25,15 @@ val viewModelModule = module {
     viewModel { (mailboxId: String) -> MailboxSettingsViewModel(get(), get(), get(), get(), mailboxId) }
     viewModelOf(::SwipeSettingsViewModel)
     viewModelOf(::AppSettingsViewModel)
+    viewModelOf(::NotificationSettingsViewModel)
+    viewModel { (mailboxId: String) -> MailboxNotificationsViewModel(get(), get(), mailboxId) }
     // Runtime args (mailboxId/mailboxName) come from the Inbox nav key via parametersOf(...);
     // the use case is injected. Destructure the ParametersHolder positionally.
     // domain is null for one mailbox and the domain's name for the merged "All inboxes" view.
     viewModel { (mailboxId: String, mailboxName: String, domain: String?) ->
         InboxViewModel(
             get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
-            get(), get(), get(), get(),
+            get(), get(), get(), get(), get(),
             mailboxId, mailboxName, domain,
         )
     }
