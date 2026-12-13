@@ -77,6 +77,8 @@ data class InboxUiState(
     val labelActionError: String? = null,
     /** Pulses true when a create/edit succeeded so the dialog can close (same pattern as folderCreated). */
     val labelSaved: Boolean = false,
+    /** A swiped row waiting for the user to confirm its delete. */
+    val confirmingDelete: EmailSummary? = null,
     val pendingDelete: PendingDelete? = null,
     /** Locally saved drafts for this mailbox. Always observed, but only surfaced in the Drafts
      * folder — see [showingDrafts]. */
@@ -491,6 +493,24 @@ class InboxViewModel(
         } else {
             moveEmailUseCase(mailboxOf(email), email.id, SystemFolders.ARCHIVE)
         }
+    }
+
+    /** Deleting is permanent, so a swipe only asks; [confirmDelete] does it. */
+    fun requestDelete(email: EmailSummary) {
+        _state.update { it.copy(confirmingDelete = email) }
+    }
+
+    fun confirmDelete() {
+        val asked = _state.value.confirmingDelete ?: return
+        cancelDelete()
+        // By id: a live refresh may have changed the row while the dialog was open.
+        _state.value.emails
+            .firstOrNull { it.id == asked.id && it.mailboxId == asked.mailboxId }
+            ?.let(::deleteEmail)
+    }
+
+    fun cancelDelete() {
+        _state.update { it.copy(confirmingDelete = null) }
     }
 
     /**

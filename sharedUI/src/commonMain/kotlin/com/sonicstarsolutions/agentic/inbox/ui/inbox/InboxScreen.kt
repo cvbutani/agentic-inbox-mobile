@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import com.sonicstarsolutions.agentic.inbox.domain.model.isConversation
 import com.sonicstarsolutions.agentic.inbox.domain.model.SwipeAction
 import com.sonicstarsolutions.agentic.inbox.domain.model.listKey
 import com.sonicstarsolutions.agentic.inbox.domain.model.mailboxShortName
@@ -341,6 +342,20 @@ fun InboxScreen(
         )
     }
 
+    state.confirmingDelete?.let { email ->
+        ConfirmDeleteEmailsDialog(
+            count = 1,
+            // Not "can't be undone": the Undo snackbar follows this dialog.
+            message = if (email.isConversation && state.currentLabel == null) {
+                "This whole conversation will be permanently deleted."
+            } else {
+                "This email will be permanently deleted."
+            },
+            onDismiss = viewModel::cancelDelete,
+            onConfirm = viewModel::confirmDelete,
+        )
+    }
+
     folderToDelete?.let { folder ->
         DeleteFolderDialog(
             folderName = folder.name,
@@ -592,7 +607,7 @@ fun InboxScreen(
                                     },
                                     onToggleStarred = { viewModel.toggleStarred(email) },
                                     onArchive = { viewModel.archiveEmail(email) },
-                                    onDelete = { viewModel.deleteEmail(email) },
+                                    onDelete = { viewModel.requestDelete(email) },
                                     onToggleRead = { viewModel.toggleRead(email) },
                                     swipeSettings = swipeSettings,
                                     mailboxLabel = if (state.domain != null) email.mailboxShortName else null,
@@ -687,8 +702,9 @@ private fun SwipeableEmailRow(
                         SwipeAction.ToggleStar -> currentOnToggleStarred()
                         SwipeAction.None, null -> Unit
                     }
-                    // Removed rows leave the list on their own. Everything else springs back.
-                    if (action?.removesRow != true) {
+                    // An archived row leaves the list on its own. Everything else springs back,
+                    // including Delete, which only asks at this point.
+                    if (action != SwipeAction.Archive) {
                         scope.launch { dismissState.reset() }
                     }
                 }
@@ -1167,19 +1183,16 @@ private fun ConfirmDeleteEmailsDialog(
     count: Int,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    message: String = if (count == 1) {
+        "This email will be deleted. This can't be undone."
+    } else {
+        "These $count emails will be deleted. This can't be undone."
+    },
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (count == 1) "Delete email" else "Delete $count emails") },
-        text = {
-            Text(
-                if (count == 1) {
-                    "This email will be deleted. This can't be undone."
-                } else {
-                    "These $count emails will be deleted. This can't be undone."
-                },
-            )
-        },
+        text = { Text(message) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text("Delete", color = MaterialTheme.colorScheme.error)

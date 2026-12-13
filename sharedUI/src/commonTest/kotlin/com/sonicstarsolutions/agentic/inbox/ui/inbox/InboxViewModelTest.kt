@@ -731,6 +731,72 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun `requestDelete asks first and deletes nothing`() = runTest {
+        val repository = FakeEmailRepository(
+            handler = { _, _, _, _ -> Result.success(EmailPage(listOf(summary("e1"), summary("e2")), totalCount = 2)) },
+        )
+        val viewModel = buildViewModel(repository)
+
+        viewModel.requestDelete(summary("e1"))
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
+
+        assertEquals(summary("e1"), viewModel.state.value.confirmingDelete)
+        assertEquals(listOf(summary("e1"), summary("e2")), viewModel.state.value.emails)
+        assertNull(viewModel.state.value.pendingDelete)
+        assertTrue(repository.deleteCalls.isEmpty())
+    }
+
+    @Test
+    fun `confirmDelete removes the email, with the usual undo window`() = runTest {
+        val repository = FakeEmailRepository(
+            handler = { _, _, _, _ -> Result.success(EmailPage(listOf(summary("e1"), summary("e2")), totalCount = 2)) },
+        )
+        val viewModel = buildViewModel(repository)
+
+        viewModel.requestDelete(summary("e1"))
+        viewModel.confirmDelete()
+
+        assertNull(viewModel.state.value.confirmingDelete)
+        assertEquals(listOf(summary("e2")), viewModel.state.value.emails)
+        assertEquals(summary("e1"), viewModel.state.value.pendingDelete?.email)
+
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
+
+        assertEquals(listOf(FakeEmailRepository.DeleteCall("mb1", "e1")), repository.deleteCalls)
+    }
+
+    @Test
+    fun `cancelDelete keeps the email`() = runTest {
+        val repository = FakeEmailRepository(
+            handler = { _, _, _, _ -> Result.success(EmailPage(listOf(summary("e1")), totalCount = 1)) },
+        )
+        val viewModel = buildViewModel(repository)
+
+        viewModel.requestDelete(summary("e1"))
+        viewModel.cancelDelete()
+        viewModel.confirmDelete()
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
+
+        assertNull(viewModel.state.value.confirmingDelete)
+        assertEquals(listOf(summary("e1")), viewModel.state.value.emails)
+        assertTrue(repository.deleteCalls.isEmpty())
+    }
+
+    @Test
+    fun `confirmDelete still deletes a row that changed while the dialog was open`() = runTest {
+        val repository = FakeEmailRepository(
+            handler = { _, _, _, _ -> Result.success(EmailPage(listOf(summary("e1")), totalCount = 1)) },
+        )
+        val viewModel = buildViewModel(repository)
+
+        viewModel.requestDelete(summary("e1"))
+        viewModel.toggleStarred(summary("e1"))
+        viewModel.confirmDelete()
+
+        assertTrue(viewModel.state.value.emails.isEmpty())
+    }
+
+    @Test
     fun `deleteEmail removes the email from the list but holds the server call for the undo window`() = runTest {
         val repository = FakeEmailRepository(
             handler = { _, _, _, _ -> Result.success(EmailPage(listOf(summary("e1"), summary("e2")), totalCount = 2)) },
