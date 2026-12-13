@@ -1,5 +1,6 @@
 package com.sonicstarsolutions.agentic.inbox.ui.compose
 
+import com.sonicstarsolutions.agentic.inbox.util.EmailTimeFormatter
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -160,5 +161,39 @@ class ComposePrefillTest {
         val fields = ComposePrefill.forReply(original, replyAll = true, ownEmail = "me@example.dev", aliases = listOf("sales@example.dev"))
 
         assertEquals("bob@example.dev", fields.cc)
+    }
+
+    // --- quote layout ----------------------------------------------------------------------
+
+    @Test
+    fun `the quote header is not indented when the original has several lines`() {
+        val lines = ComposePrefill.forReply(
+            email(body = "<p>one</p><p>two</p>"), replyAll = false, ownEmail = "me@example.dev",
+        ).body.lines()
+
+        assertTrue("---------- Original message ----------" in lines, lines.toString())
+        assertTrue("From: Alice <alice@example.dev>" in lines, lines.toString())
+        assertTrue("Subject: Hello" in lines, lines.toString())
+        assertTrue("two" in lines, lines.toString())
+    }
+
+    @Test
+    fun `the quote shows a readable date rather than the ISO timestamp`() {
+        val body = ComposePrefill.forForward(email()).body
+
+        val readable = EmailTimeFormatter.formatAbsolute("2026-07-16T00:00:00Z")
+        assertTrue("Date: $readable" in body.lines(), body)
+    }
+
+    @Test
+    fun `quoting a plain text original keeps addresses in angle brackets`() {
+        val body = ComposePrefill.forReply(
+            email(body = "From: Bob <bob@example.dev>\nsee <https://example.dev>"),
+            replyAll = false,
+            ownEmail = "me@example.dev",
+        ).body
+
+        assertTrue("From: Bob <bob@example.dev>" in body.lines(), body)
+        assertTrue("see <https://example.dev>" in body.lines(), body)
     }
 }

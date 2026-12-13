@@ -122,4 +122,12 @@ class HtmlTextExtractorTest {
     fun `blank input produces an empty string`() {
         assertEquals("", HtmlTextExtractor.toPlainText("   "))
     }
+
+    @Test
+    fun `an address or link in angle brackets is not markup`() {
+        assertEquals(false, HtmlTextExtractor.containsHtml("From: Alice <alice@example.dev>"))
+        assertEquals(false, HtmlTextExtractor.containsHtml("see <https://example.dev>"))
+        assertEquals(true, HtmlTextExtractor.containsHtml("<p class=\"a\">Hi</p>"))
+        assertEquals(true, HtmlTextExtractor.containsHtml("one<br/>two"))
+    }
 }

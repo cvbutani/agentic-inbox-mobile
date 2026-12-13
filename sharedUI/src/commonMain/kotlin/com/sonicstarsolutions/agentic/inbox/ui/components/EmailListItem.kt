@@ -122,22 +122,29 @@ fun EmailListItem(
                     horizontalArrangement = Arrangement.spacedBy(ListRowDimens.trailingGap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = EmailAddressUtils.displayName(email.sender, ownEmail = null),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = contentWeight),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = email.threadCount <= 1),
-                    )
-                    // A conversation row stands for several messages: say how many, as plain muted
-                    // text like the drawer's unread counts.
-                    if (email.threadCount > 1) {
+                    // Name and count share one weighted slot, so the time always sits at the end.
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(ListRowDimens.trailingGap),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            text = email.threadCount.toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f).semantics { contentDescription = "${email.threadCount} messages" },
+                            text = EmailAddressUtils.displayName(email.sender, ownEmail = null),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = contentWeight),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
+                        // A conversation row stands for several messages: say how many, as plain muted
+                        // text like the drawer's unread counts.
+                        if (email.threadCount > 1) {
+                            Text(
+                                text = email.threadCount.toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.semantics { contentDescription = "${email.threadCount} messages" },
+                            )
+                        }
                     }
                     Text(
                         text = timeText,

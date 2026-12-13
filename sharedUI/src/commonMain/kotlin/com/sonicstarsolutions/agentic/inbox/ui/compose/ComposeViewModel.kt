@@ -6,6 +6,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeAttachment
 import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
 import com.sonicstarsolutions.agentic.inbox.domain.model.Contact
 import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
+import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
 import com.sonicstarsolutions.agentic.inbox.domain.model.ScheduleKind
 import com.sonicstarsolutions.agentic.inbox.domain.model.displayName
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteDraftUseCase
@@ -18,6 +19,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.repository.LastSenderStore
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxesUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetThreadUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ReadAttachmentUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ReplyEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SaveDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SendEmailUseCase
@@ -103,6 +105,7 @@ class ComposeViewModel(
     private val deleteDraftUseCase: DeleteDraftUseCase,
     private val getMailboxes: GetMailboxesUseCase,
     private val lastSenderStore: LastSenderStore,
+    private val readAttachment: ReadAttachmentUseCase,
     /**
      * Outlives this ViewModel. Saving a draft happens exactly when the composer is going away, so
      * a [viewModelScope] job would be cancelled before it could write — the text the user typed
@@ -133,6 +136,9 @@ class ComposeViewModel(
     private var mailboxFromDisplay: String = ""
     private var signatureText: String? = null
     private var autosaveJob: Job? = null
+
+    /** True while a forward is still fetching the original's files — sending now would drop them. */
+    private var fetchingOriginalFiles = false
 
     /** Set while loading an EDIT_DRAFT message — the id of the message *that draft* was replying
      * to (not the draft's own id), which is what actually decides the send path. Null means this
@@ -176,6 +182,12 @@ class ComposeViewModel(
                         body = editableBody(resumed.body),
                         draftId = resumed.id,
                     )
+                }
+                // Drafts don't store files, so a resumed forward fetches the original's again.
+                if (mode == ComposeMode.FORWARD && emailId != null) {
+                    getThread(currentMailboxId, emailId, threadId)
+                        .onSuccess { messages -> messages.firstOrNull { it.id == emailId }?.let { attachFilesOf(it) } }
+                        .onFailure { _state.update { it.copy(errorMessage = "The original files couldn't be attached.") } }
                 }
             } else {
                 loadOriginalIfNeeded()
@@ -288,11 +300,28 @@ class ComposeViewModel(
                             body = fields.body,
                         )
                     }
+                    if (mode == ComposeMode.FORWARD) attachFilesOf(original)
                 }
             }
             .onFailure { t ->
                 _state.update { it.copy(loading = false, errorMessage = t.message ?: t::class.simpleName ?: "Failed to load") }
             }
+    }
+
+    /** A forwarded message takes its files with it; each can still be removed before sending. */
+    private suspend fun attachFilesOf(original: EmailDetail) {
+        if (original.attachments.isEmpty()) return
+        fetchingOriginalFiles = true
+        val missing = mutableListOf<String>()
+        original.attachments.forEach { file ->
+            readAttachment(currentMailboxId, original.id, file)
+                .onSuccess { bytes -> addAttachment(file.filename, file.mimetype, bytes) }
+                .onFailure { missing += file.filename }
+        }
+        fetchingOriginalFiles = false
+        if (missing.isNotEmpty()) {
+            _state.update { it.copy(errorMessage = "Couldn't attach ${missing.joinToString()}") }
+        }
     }
 
     /** HTML bodies (server drafts, legacy autosaves of them) become editable plain text;
@@ -481,7 +510,7 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
 
     fun send() {
         val toList = recipientsOrError() ?: return
-        if (_state.value.sending) return
+        if (_state.value.sending || stillFetchingFiles()) return
         beginSending()
         viewModelScope.launch {
             val request = buildRequest(toList)
@@ -507,7 +536,7 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
      */
     fun scheduleSend(sendAt: Instant, now: Instant = Clock.System.now()) {
         val toList = recipientsOrError() ?: return
-        if (_state.value.sending) return
+        if (_state.value.sending || stillFetchingFiles()) return
         if (_state.value.attachments.isNotEmpty()) {
             _state.update { it.copy(errorMessage = "Scheduled messages can't have attachments yet. Remove them, or send now.") }
             return
@@ -527,6 +556,13 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
             }
             finishSending(scheduleEmailUseCase(currentMailboxId, request, kind, originalId, sendAt), failureFallback = "Failed to schedule")
         }
+    }
+
+    private fun stillFetchingFiles(): Boolean {
+        if (fetchingOriginalFiles) {
+            _state.update { it.copy(errorMessage = "Still attaching the original files. Try again in a moment.") }
+        }
+        return fetchingOriginalFiles
     }
 
     /** The parsed To list, or null after flagging that there isn't one. */

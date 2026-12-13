@@ -69,6 +69,7 @@ class ComposeAttachmentsTest {
         deleteDraftUseCase = DeleteDraftUseCase(FakeDraftRepository()),
         getMailboxes = com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxesUseCase(com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository()),
         lastSenderStore = com.sonicstarsolutions.agentic.inbox.testutil.FakeLastSenderStore(),
+        readAttachment = com.sonicstarsolutions.agentic.inbox.domain.usecase.ReadAttachmentUseCase(com.sonicstarsolutions.agentic.inbox.testutil.FakeAttachmentRepository()),
         externalScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
         mailboxId = "mb1",
         mode = ComposeMode.NEW,

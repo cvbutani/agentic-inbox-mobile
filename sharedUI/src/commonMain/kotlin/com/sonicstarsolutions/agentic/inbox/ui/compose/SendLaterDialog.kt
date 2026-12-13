@@ -3,7 +3,6 @@ package com.sonicstarsolutions.agentic.inbox.ui.compose
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -116,17 +115,17 @@ fun SendLaterDialog(
     }
 }
 
-/** A full-width row — the whole row taps, and it is never shorter than 48dp. */
+/** A full-width row — the whole row taps, and it is never shorter than 48dp. The time sits under
+ * the label: side by side they don't fit a phone dialog and the time wraps. */
 @Composable
 private fun PresetRow(label: String, detail: String?, onClick: () -> Unit) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
         if (detail != null) {

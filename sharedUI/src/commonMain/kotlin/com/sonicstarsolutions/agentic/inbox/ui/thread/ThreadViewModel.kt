@@ -83,6 +83,22 @@ class ThreadViewModel(
         loadThread()
     }
 
+    /** Picks up what happened while another screen was on top — a reply just sent, say — without
+     * a spinner or an error: what's on screen stays if the request fails. */
+    fun refresh() {
+        if (_state.value.loading) return
+        viewModelScope.launch {
+            getThread(mailboxId, emailId, threadId).onSuccess { messages ->
+                _state.update { current ->
+                    val known = current.messages.map { it.id }.toSet()
+                    val newest = messages.lastOrNull { it.id !in known }?.id
+                    current.copy(messages = messages, expandedMessageId = newest ?: current.expandedMessageId)
+                }
+                markReadIfNeeded(messages)
+            }
+        }
+    }
+
     private fun loadThread() {
         viewModelScope.launch {
             getThread(mailboxId, emailId, threadId)

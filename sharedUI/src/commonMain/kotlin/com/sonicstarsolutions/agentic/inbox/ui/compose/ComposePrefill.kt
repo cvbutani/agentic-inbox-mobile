@@ -2,6 +2,7 @@ package com.sonicstarsolutions.agentic.inbox.ui.compose
 
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
 import com.sonicstarsolutions.agentic.inbox.util.EmailAddressUtils
+import com.sonicstarsolutions.agentic.inbox.util.EmailTimeFormatter
 import com.sonicstarsolutions.agentic.inbox.util.HtmlTextExtractor
 
 data class PrefilledFields(
@@ -71,15 +72,18 @@ object ComposePrefill {
         // original's paragraphs should survive rather than collapse into one line.
         val plainBody = HtmlTextExtractor.toEditableText(original.body.orEmpty())
         val sigBlock = if (!signature.isNullOrBlank()) "\n\n-- \n$signature" else ""
-        return """$sigBlock
-
-
-            ---------- Original message ----------
-            From: ${original.sender}
-            Date: ${original.date}
-            Subject: ${original.subject}
-
-            $plainBody
-        """.trimIndent()
+        // Built line by line: trimIndent() on a template would be defeated by the body's own
+        // lines, which carry no indentation.
+        return listOf(
+            sigBlock,
+            "",
+            "",
+            "---------- Original message ----------",
+            "From: ${original.sender}",
+            "Date: ${EmailTimeFormatter.formatAbsolute(original.date)}",
+            "Subject: ${original.subject}",
+            "",
+            plainBody,
+        ).joinToString("\n")
     }
 }

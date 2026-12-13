@@ -68,6 +68,8 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.sonicstarsolutions.agentic.inbox.util.EmailBodyHtml
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -149,6 +151,12 @@ fun ThreadScreen(
 
     // One-shot feedback for archive/delete/move/mark-read-unread: show a Snackbar, then (only for
     // actions that remove the email from view) navigate back once it's been seen.
+    // Runs again on every return to this screen; the first run is a no-op while still loading.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refresh()
+        onPauseOrDispose {}
+    }
+
     LaunchedEffect(state.actionResult) {
         val result = state.actionResult ?: return@LaunchedEffect
         val message = when (result) {
@@ -613,7 +621,7 @@ private fun MessageCard(
 
                 val body = message.body.orEmpty()
                 val sanitized = remember(body, imagesAllowed) {
-                    EmailHtmlSanitizer.sanitize(body, allowRemoteImages = imagesAllowed)
+                    EmailHtmlSanitizer.sanitize(EmailBodyHtml.forDisplay(body), allowRemoteImages = imagesAllowed)
                 }
                 val hasBlockedImages = !imagesAllowed && sanitized.contains("data-src=")
 

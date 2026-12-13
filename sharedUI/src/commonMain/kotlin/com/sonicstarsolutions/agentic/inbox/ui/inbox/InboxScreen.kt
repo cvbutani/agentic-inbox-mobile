@@ -355,6 +355,8 @@ fun InboxScreen(
     }
 
     ModalNavigationDrawer(
+        // On the drawer, the screen's root: the list-detail split sizes the list pane through it.
+        modifier = modifier,
         drawerState = drawerState,
         drawerContent = {
             FolderDrawerContent(
@@ -414,7 +416,7 @@ fun InboxScreen(
     // enterAlways (not exitUntilCollapsed — there's no large-title layout to collapse): the bar
     // slides away as the list scrolls down and returns on any upward scroll, buying reading room.
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
             snackbarHost = { SnackbarHost(snackbarHostState) },

@@ -8,6 +8,8 @@ data class ComposeEmailRequest(
     val bcc: List<String> = emptyList(),
     val subject: String,
     val body: String,
+    /** Set when the message already is HTML (a server-side draft); otherwise [body] is converted. */
+    val htmlBody: String? = null,
     val attachments: List<ComposeAttachment> = emptyList(),
 )
 
