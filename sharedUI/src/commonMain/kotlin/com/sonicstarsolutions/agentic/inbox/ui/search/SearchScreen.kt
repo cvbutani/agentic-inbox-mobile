@@ -173,6 +173,7 @@ fun SearchScreen(
                         ),
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.None,
+                            autoCorrectEnabled = false,
                             imeAction = ImeAction.Search,
                         ),
                         keyboardActions = KeyboardActions(

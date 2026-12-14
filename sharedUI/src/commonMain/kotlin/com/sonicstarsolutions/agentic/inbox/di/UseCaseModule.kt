@@ -36,6 +36,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetFoldersUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxesUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DownloadAttachmentUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ReadAttachmentUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetThreadUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.LoadCredentialsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.MarkThreadReadUseCase
@@ -97,6 +98,7 @@ val useCaseModule = module {
     singleOf(::DeleteFolderUseCase)
     singleOf(::GetThreadUseCase)
     singleOf(::DownloadAttachmentUseCase)
+    singleOf(::ReadAttachmentUseCase)
     singleOf(::MoveEmailUseCase)
     singleOf(::BulkUpdateEmailsUseCase)
     singleOf(::ScheduleEmailUseCase)

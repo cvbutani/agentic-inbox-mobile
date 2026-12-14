@@ -6,6 +6,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.displayName
 import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.MailboxRepository
 import com.sonicstarsolutions.agentic.inbox.util.EmailAddressUtils
+import com.sonicstarsolutions.agentic.inbox.util.HtmlTextExtractor
 
 /**
  * Dispatches a draft that's a real row on the server (sitting in the `draft` folder — see
@@ -24,6 +25,8 @@ class SendDraftEmailUseCase(
 ) {
     suspend operator fun invoke(mailboxId: String, draft: EmailDetail): Result<Unit> {
         val mailbox = mailboxRepository.getMailbox(mailboxId).getOrElse { return Result.failure(it) }
+        val body = draft.body.orEmpty()
+        val isHtml = HtmlTextExtractor.containsHtml(body)
         val request = ComposeEmailRequest(
             fromEmail = mailbox.email,
             fromName = mailbox.displayName,
@@ -31,7 +34,8 @@ class SendDraftEmailUseCase(
             cc = EmailAddressUtils.parseAddressList(draft.cc.orEmpty()),
             bcc = EmailAddressUtils.parseAddressList(draft.bcc.orEmpty()),
             subject = draft.subject,
-            body = draft.body.orEmpty(),
+            body = if (isHtml) HtmlTextExtractor.toEditableText(body) else body,
+            htmlBody = body.takeIf { isHtml },
         )
         val sendResult = draft.inReplyTo
             ?.let { originalEmailId -> emailRepository.replyEmail(mailboxId, originalEmailId, request) }

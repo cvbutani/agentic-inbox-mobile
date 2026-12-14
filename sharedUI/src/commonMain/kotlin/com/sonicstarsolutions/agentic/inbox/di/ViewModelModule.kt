@@ -44,7 +44,7 @@ val viewModelModule = module {
     // mailboxId, mode, emailId, threadId, draftId, domain (see ComposeScreen).
     viewModel { params ->
         ComposeViewModel(
-            get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
+            get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
             params.get<String>(0), params.get<ComposeMode>(1), params.get<String?>(2),
             params.get<String?>(3), params.get<String?>(4), params.get<String?>(5),
         )

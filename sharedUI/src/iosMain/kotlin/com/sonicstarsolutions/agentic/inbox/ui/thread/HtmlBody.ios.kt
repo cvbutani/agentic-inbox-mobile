@@ -17,6 +17,9 @@ import com.sonicstarsolutions.agentic.inbox.util.ExternalLinkPolicy
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import platform.Foundation.NSNumber
 import platform.CoreGraphics.CGRectMake
 import platform.UIKit.UIApplication
 import platform.UIKit.UIColor
@@ -45,31 +48,23 @@ actual fun HtmlBody(html: String, backgroundColor: Color, modifier: Modifier) {
     // the height again, and so on.
     val loadedHtml = remember { mutableStateOf<String?>(null) }
 
-    // JavaScript is off (these are untrusted email bodies), so document.body.scrollHeight isn't
-    // reachable. The scroll view's own contentSize is the same number by another route — poll it
-    // until it holds steady, since it grows as images and fonts settle. Points map 1:1 to dp.
+    // The page's own JavaScript is off (these are untrusted email bodies), but script the app
+    // evaluates still runs. Ask for the root element's height: the scroll view's contentSize is
+    // never smaller than the view itself, so it latches a placeholder or an early, narrow layout.
+    // Nothing is read until the load finishes; polling goes on because images settle later.
     LaunchedEffect(webView, html) {
         val view = webView ?: return@LaunchedEffect
         var stableFor = 0
         var lastHeight = 0.0
         repeat(MAX_MEASURE_ATTEMPTS) {
             delay(MEASURE_INTERVAL_MILLIS)
-            val measured = view.scrollView.contentSize.useContents { height }
-            if (measured > 0.0 && measured == lastHeight) {
-                stableFor++
-                if (stableFor >= STABLE_MEASUREMENTS_REQUIRED) {
-                    contentHeight = measured.dp
-                    return@LaunchedEffect
-                }
-            } else {
-                stableFor = 0
-                lastHeight = measured
-                if (measured > 0.0) {
-                    // Publish intermediate measurements too, so a tall message expands as it
-                    // loads instead of sitting at the placeholder height until fully settled.
-                    contentHeight = measured.dp
-                }
-            }
+            if (view.loading || view.bounds.useContents { size.width } <= 0.0) return@repeat
+            val measured = view.documentHeight() ?: return@repeat
+            if (measured <= 0.0) return@repeat
+            contentHeight = measured.dp
+            stableFor = if (measured == lastHeight) stableFor + 1 else 0
+            lastHeight = measured
+            if (stableFor >= STABLE_MEASUREMENTS_REQUIRED) return@LaunchedEffect
         }
     }
 
@@ -109,6 +104,12 @@ actual fun HtmlBody(html: String, backgroundColor: Color, modifier: Modifier) {
     )
 }
 
+private suspend fun WKWebView.documentHeight(): Double? = suspendCancellableCoroutine { continuation ->
+    evaluateJavaScript("document.documentElement.getBoundingClientRect().height") { result, _ ->
+        continuation.resume((result as? NSNumber)?.doubleValue)
+    }
+}
+
 /**
  * Sends tapped links to the system (Safari, Mail, Phone) instead of navigating the email body view
  * away from the message. Anything outside [ExternalLinkPolicy] is cancelled rather than followed.
@@ -135,5 +136,5 @@ private class ExternalLinkNavigationDelegate : NSObject(), WKNavigationDelegateP
 
 private val PLACEHOLDER_HEIGHT = 120.dp
 private const val MEASURE_INTERVAL_MILLIS = 50L
-private const val MAX_MEASURE_ATTEMPTS = 60
+private const val MAX_MEASURE_ATTEMPTS = 200
 private const val STABLE_MEASUREMENTS_REQUIRED = 3

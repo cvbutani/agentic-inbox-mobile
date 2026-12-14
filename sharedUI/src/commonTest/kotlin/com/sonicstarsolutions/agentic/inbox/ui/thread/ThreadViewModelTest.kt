@@ -617,4 +617,39 @@ class ThreadViewModelTest {
         assertEquals(ThreadActionResult.Failure("offline"), viewModel.state.value.actionResult)
         assertFalse(viewModel.state.value.actionInProgress)
     }
+
+    @Test
+    fun `refreshing picks up a new message and opens it`() = runTest {
+        val threads = FakeThreadRepository(result = Result.success(listOf(detail("e1"))))
+        val viewModel = buildViewModel(threads)
+        threads.result = Result.success(listOf(detail("e1"), detail("e2")))
+
+        viewModel.refresh()
+
+        assertEquals(listOf("e1", "e2"), viewModel.state.value.messages.map { it.id })
+        assertEquals("e2", viewModel.state.value.expandedMessageId)
+    }
+
+    @Test
+    fun `refreshing with nothing new leaves the open message alone`() = runTest {
+        val threads = FakeThreadRepository(result = Result.success(listOf(detail("e1"), detail("e2"))))
+        val viewModel = buildViewModel(threads)
+        viewModel.toggleExpanded("e1")
+
+        viewModel.refresh()
+
+        assertEquals("e1", viewModel.state.value.expandedMessageId)
+    }
+
+    @Test
+    fun `a failed refresh keeps the conversation on screen`() = runTest {
+        val threads = FakeThreadRepository(result = Result.success(listOf(detail("e1"))))
+        val viewModel = buildViewModel(threads)
+        threads.result = Result.failure(IllegalStateException("offline"))
+
+        viewModel.refresh()
+
+        assertEquals(listOf("e1"), viewModel.state.value.messages.map { it.id })
+        assertEquals(null, viewModel.state.value.errorMessage)
+    }
 }

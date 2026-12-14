@@ -414,6 +414,13 @@ class FakeAttachmentRepository(
         gate?.await()
         return result
     }
+
+    var bytesResult: Result<ByteArray> = Result.success(byteArrayOf(1, 2, 3))
+
+    override suspend fun read(mailboxId: String, emailId: String, attachment: EmailAttachment): Result<ByteArray> {
+        gate?.await()
+        return bytesResult
+    }
 }
 
 class FakeAttachmentOpener : AttachmentOpener {

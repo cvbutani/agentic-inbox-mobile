@@ -25,6 +25,7 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import com.sonicstarsolutions.agentic.inbox.domain.model.SearchQuery
 import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
 import com.sonicstarsolutions.agentic.inbox.util.EmailAddressUtils
+import com.sonicstarsolutions.agentic.inbox.util.EmailBodyHtml
 
 class EmailRepositoryImpl(
     private val api: AgenticInboxApi,
@@ -191,6 +192,7 @@ internal fun ComposeEmailRequest.toDto(): SendEmailRequestDto = SendEmailRequest
     bcc = bcc.ifEmpty { null },
     from = FromDto(email = fromEmail, name = fromName),
     subject = subject,
+    html = htmlBody ?: EmailBodyHtml.fromPlainText(body),
     text = body,
     attachments = attachments
         .map { OutboundAttachmentDto(content = Base64.encode(it.bytes), filename = it.filename, type = it.mimeType) }

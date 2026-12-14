@@ -26,7 +26,9 @@ object HtmlTextExtractor {
     private val LINE_BREAK_TAG = Regex("""<br\s*/?>""", RegexOption.IGNORE_CASE)
     private val PARAGRAPH_END_TAG =
         Regex("""</(p|div|li|tr|h[1-6]|blockquote)\s*>""", RegexOption.IGNORE_CASE)
-    private val HTML_TAG = Regex("""</?[a-zA-Z][^>]*>""")
+    // The name must end at a space, "/" or ">": "<alice@example.dev>" is an address, not a tag.
+    private val HTML_TAG = Regex("""</?[a-zA-Z][a-zA-Z0-9-]*(?::[a-zA-Z][a-zA-Z0-9-]*)?(?=[\s/>])[^>]*>""")
+    private val MARKUP = Regex("""<!--[\s\S]*?-->|<![^>]*>|</?[a-zA-Z][a-zA-Z0-9-]*(?::[a-zA-Z][a-zA-Z0-9-]*)?(?=[\s/>])[^>]*>""")
     // "&lt;div", "&amp;lt;div", … — markup hiding behind one or more layers of entity escaping,
     // which real drafts accumulate (each edit-send round-trip of an HTML draft escaped it again).
     private val ESCAPED_TAG = Regex("""&(amp;)*lt;/?[a-zA-Z]""", RegexOption.IGNORE_CASE)
@@ -66,7 +68,7 @@ object HtmlTextExtractor {
             text = SCRIPT_OR_STYLE_BLOCK.replace(text, "")
             text = LINE_BREAK_TAG.replace(text, "\n")
             text = PARAGRAPH_END_TAG.replace(text, "\n")
-            text = ANY_TAG.replace(text, "")
+            text = MARKUP.replace(text, "")
             for ((entity, replacement) in ENTITIES) {
                 text = text.replace(entity, replacement)
             }

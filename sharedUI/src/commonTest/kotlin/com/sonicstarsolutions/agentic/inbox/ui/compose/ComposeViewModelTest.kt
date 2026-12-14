@@ -105,6 +105,7 @@ class ComposeViewModelTest {
         deleteDraftUseCase = DeleteDraftUseCase(draftRepository),
         getMailboxes = GetMailboxesUseCase(mailboxRepository),
         lastSenderStore = lastSender,
+        readAttachment = com.sonicstarsolutions.agentic.inbox.domain.usecase.ReadAttachmentUseCase(com.sonicstarsolutions.agentic.inbox.testutil.FakeAttachmentRepository()),
         externalScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
         mailboxId = if (domain == null) "mb1" else "",
         mode = mode,

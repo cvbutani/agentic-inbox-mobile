@@ -23,4 +23,13 @@ class AttachmentRepositoryImpl(
             Result.failure(t)
         }
     }
+
+    override suspend fun read(mailboxId: String, emailId: String, attachment: EmailAttachment): Result<ByteArray> =
+        try {
+            Result.success(api.downloadAttachment(mailboxId, emailId, attachment.id))
+        } catch (t: CancellationException) {
+            throw t
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
 }

@@ -418,6 +418,9 @@ class DemoDraftRepository : DraftRepository {
 class DemoAttachmentRepository : AttachmentRepository {
     override suspend fun download(mailboxId: String, emailId: String, attachment: EmailAttachment): Result<String> =
         Result.failure(UnsupportedOperationException("Attachments aren't downloadable in demo mode"))
+
+    override suspend fun read(mailboxId: String, emailId: String, attachment: EmailAttachment): Result<ByteArray> =
+        Result.failure(UnsupportedOperationException("Attachments aren't downloadable in demo mode"))
 }
 
 val demoRepositoryModule = module {
