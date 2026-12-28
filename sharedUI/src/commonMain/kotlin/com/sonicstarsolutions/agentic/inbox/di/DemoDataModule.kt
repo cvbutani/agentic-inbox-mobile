@@ -393,11 +393,25 @@ class DemoEmailRepository : EmailRepository {
         mailboxId: String,
         emailId: String,
         action: com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction,
+        threadId: String?,
+        isConversation: Boolean,
     ) {
+        val target = messagesById[emailId]
+        val thread = threadId?.takeIf { isConversation }
         when (action) {
-            com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction.MARK_READ ->
-                messagesById[emailId]?.let { messagesById[emailId] = it.copy(read = true) }
-            com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction.ARCHIVE -> messagesById.remove(emailId)
+            com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction.MARK_READ -> {
+                messagesById.keys.filter { key ->
+                    key == emailId || (thread != null && messagesById[key]?.threadId == thread)
+                }.forEach { key -> messagesById[key]?.let { messagesById[key] = it.copy(read = true) } }
+            }
+            com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction.ARCHIVE -> {
+                if (thread != null) {
+                    val ids = messagesById.filterValues { it.threadId == thread && it.folderId == target?.folderId }.keys
+                    ids.forEach(messagesById::remove)
+                } else {
+                    messagesById.remove(emailId)
+                }
+            }
         }
     }
     override suspend fun clearCache() { /* nothing cached */ }

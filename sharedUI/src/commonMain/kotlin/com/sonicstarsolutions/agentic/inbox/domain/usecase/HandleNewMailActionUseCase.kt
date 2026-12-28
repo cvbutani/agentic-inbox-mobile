@@ -37,18 +37,24 @@ class HandleNewMailActionUseCase(
             NewMailAction.ARCHIVE -> archive(target, emailId)
         }
         result.onSuccess {
-            emails.applyLocalAction(target.mailboxId, emailId, action)
+            emails.applyLocalAction(
+                target.mailboxId,
+                emailId,
+                action,
+                threadId = target.threadId,
+                isConversation = target.isConversation,
+            )
             notifier.dismiss(target.mailboxId, emailId)
             // A conversation action can mark/archive several unread messages at once, so decrementing
-            // by one would be wrong. Re-read the server's Inbox total when it's available; only fall
-            // back to a single decrement if folders can't be read.
+            // by one would be wrong. Re-read the server's Inbox total when it's available; otherwise
+            // subtract the unread count the notification itself stood for.
             val inboxUnread = folders.getFolders(target.mailboxId).getOrNull()
                 ?.firstOrNull { it.id == SystemFolders.INBOX && it.unreadCountKnown }
                 ?.unreadCount
             if (inboxUnread != null) {
                 state.setUnreadCount(target.mailboxId, inboxUnread)
-            } else {
-                state.adjustUnreadCount(target.mailboxId, -1)
+            } else if (target.unreadCount > 0) {
+                state.adjustUnreadCount(target.mailboxId, -target.unreadCount)
             }
             refreshBadge()
         }

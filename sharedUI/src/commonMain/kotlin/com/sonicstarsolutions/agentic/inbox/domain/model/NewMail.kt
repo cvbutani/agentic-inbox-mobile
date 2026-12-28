@@ -48,6 +48,11 @@ data class NewMailBatch(
                     emailId = email.id,
                     threadId = email.threadId,
                     isConversation = email.isConversation,
+                    unreadCount = when {
+                        email.threadUnreadCount > 0 -> email.threadUnreadCount
+                        email.isUnread() -> 1
+                        else -> 0
+                    },
                 )
             }
         }
@@ -70,6 +75,8 @@ data class NewMailNotice(
     val emailId: String? = null,
     val threadId: String? = null,
     val isConversation: Boolean = false,
+    /** How many unread messages this notice stands for (the thread's unread count for a conversation). */
+    val unreadCount: Int = 1,
 )
 
 /** Where a tapped notification leads: a mailbox, and a message in it when there is one. */
@@ -80,6 +87,8 @@ data class MailTarget(
     val threadId: String? = null,
     /** True when the Inbox row stands for a whole conversation, so actions apply to the thread. */
     val isConversation: Boolean = false,
+    /** Unread messages this notification stands for; used as the badge decrement if folders can't be read. */
+    val unreadCount: Int = 1,
 )
 
 /** An action offered directly on a new-mail notification. */
@@ -97,6 +106,7 @@ private const val KEY_MAILBOX_NAME = "mail.mailboxName"
 private const val KEY_EMAIL_ID = "mail.emailId"
 private const val KEY_THREAD_ID = "mail.threadId"
 private const val KEY_IS_CONVERSATION = "mail.isConversation"
+private const val KEY_UNREAD_COUNT = "mail.unreadCount"
 
 /** The form a target takes in an iOS notification's user info. */
 fun MailTarget.toUserInfo(): Map<String, String> = buildMap {
@@ -105,6 +115,7 @@ fun MailTarget.toUserInfo(): Map<String, String> = buildMap {
     emailId?.let { put(KEY_EMAIL_ID, it) }
     threadId?.let { put(KEY_THREAD_ID, it) }
     if (isConversation) put(KEY_IS_CONVERSATION, "true")
+    put(KEY_UNREAD_COUNT, unreadCount.toString())
 }
 
 /** The target in [userInfo], or null when the notification is not about mail. */
@@ -116,5 +127,6 @@ fun mailTargetFrom(userInfo: Map<*, *>): MailTarget? {
         emailId = userInfo[KEY_EMAIL_ID] as? String,
         threadId = userInfo[KEY_THREAD_ID] as? String,
         isConversation = userInfo[KEY_IS_CONVERSATION] as? String == "true",
+        unreadCount = (userInfo[KEY_UNREAD_COUNT] as? String)?.toIntOrNull() ?: 1,
     )
 }

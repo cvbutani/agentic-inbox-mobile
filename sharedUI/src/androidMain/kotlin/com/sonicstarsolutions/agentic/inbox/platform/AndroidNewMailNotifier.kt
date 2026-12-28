@@ -67,6 +67,7 @@ class AndroidNewMailNotifier(
             emailId = notice.emailId,
             threadId = notice.threadId,
             isConversation = notice.isConversation,
+            unreadCount = notice.unreadCount,
         )
         val tap = PendingIntent.getActivity(
             context,

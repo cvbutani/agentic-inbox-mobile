@@ -66,7 +66,10 @@ class HandleNewMailActionUseCaseTest {
         assertTrue(result.isSuccess)
         assertEquals(setOf("e1"), emails.bulkCalls.single().ids)
         assertEquals(BulkAction.READ, emails.bulkCalls.single().action)
-        assertEquals(Triple("a", "e1", NewMailAction.MARK_READ), emails.localActionCalls.single())
+        val local = emails.localActionCalls.single()
+        assertEquals("a", local.mailboxId)
+        assertEquals("e1", local.emailId)
+        assertEquals(NewMailAction.MARK_READ, local.action)
         assertEquals(listOf("a" to "e1"), notifier.dismissed)
         assertEquals(1, badge.count)
         assertEquals("https://mail.example.dev", credentials.state.value.baseUrl)
@@ -74,11 +77,14 @@ class HandleNewMailActionUseCaseTest {
 
     @Test
     fun `mark as read on a conversation acts on its thread`() = runTest {
-        handle(NewMailAction.MARK_READ, message.copy(isConversation = true))
+        handle(NewMailAction.MARK_READ, message.copy(isConversation = true, unreadCount = 3))
 
         val call = emails.bulkCalls.single()
         assertEquals(mapOf("e1" to "t1"), call.conversations)
         assertEquals(SystemFolders.INBOX, call.folder)
+        val local = emails.localActionCalls.single()
+        assertEquals("t1", local.threadId)
+        assertEquals(true, local.isConversation)
     }
 
     @Test
@@ -94,7 +100,22 @@ class HandleNewMailActionUseCaseTest {
     }
 
     @Test
-    fun `falls back to a one-message decrement when folders cannot be read`() = runTest {
+    fun `conversation fallback subtracts the thread's unread count when folders cannot be read`() = runTest {
+        state.setUnreadCount("a", 5)
+        folders.handler = { Result.failure(RuntimeException("offline")) }
+
+        val result = handle(
+            NewMailAction.MARK_READ,
+            message.copy(isConversation = true, unreadCount = 3),
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(2, state.unreadCounts()["a"])
+        assertEquals(2, badge.count)
+    }
+
+    @Test
+    fun `single-message fallback subtracts one when folders cannot be read`() = runTest {
         state.setUnreadCount("a", 3)
         folders.handler = { Result.failure(RuntimeException("offline")) }
 

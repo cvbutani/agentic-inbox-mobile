@@ -382,14 +382,24 @@ class FakeEmailRepository(
         return forwardResult
     }
 
-    val localActionCalls = mutableListOf<Triple<String, String, com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction>>()
+    data class LocalActionCall(
+        val mailboxId: String,
+        val emailId: String,
+        val action: com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction,
+        val threadId: String? = null,
+        val isConversation: Boolean = false,
+    )
+
+    val localActionCalls = mutableListOf<LocalActionCall>()
 
     override suspend fun applyLocalAction(
         mailboxId: String,
         emailId: String,
         action: com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction,
+        threadId: String?,
+        isConversation: Boolean,
     ) {
-        localActionCalls += Triple(mailboxId, emailId, action)
+        localActionCalls += LocalActionCall(mailboxId, emailId, action, threadId, isConversation)
     }
 
     var clearCacheCalled: Boolean = false

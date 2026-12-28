@@ -28,6 +28,7 @@ class MailTargetUserInfoTest {
             emailId = "e1",
             threadId = "t1",
             isConversation = true,
+            unreadCount = 3,
         )
 
         assertEquals(target, mailTargetFrom(target.toUserInfo()))

@@ -14,6 +14,7 @@ private const val EXTRA_MAILBOX_NAME = "mail.mailboxName"
 private const val EXTRA_EMAIL_ID = "mail.emailId"
 private const val EXTRA_THREAD_ID = "mail.threadId"
 private const val EXTRA_IS_CONVERSATION = "mail.isConversation"
+private const val EXTRA_UNREAD_COUNT = "mail.unreadCount"
 private const val EXTRA_ACTION = "mail.action"
 
 /** Opens the app at [target]. */
@@ -27,6 +28,7 @@ internal fun mailIntent(context: Context, target: MailTarget): Intent =
         .putExtra(EXTRA_EMAIL_ID, target.emailId)
         .putExtra(EXTRA_THREAD_ID, target.threadId)
         .putExtra(EXTRA_IS_CONVERSATION, target.isConversation)
+        .putExtra(EXTRA_UNREAD_COUNT, target.unreadCount)
 
 /** Passes a tapped notification on to the app's navigation; other intents are ignored. */
 fun openFromNotification(intent: Intent?) {
@@ -41,6 +43,7 @@ fun openFromNotification(intent: Intent?) {
             emailId = intent.getStringExtra(EXTRA_EMAIL_ID),
             threadId = intent.getStringExtra(EXTRA_THREAD_ID),
             isConversation = intent.getBooleanExtra(EXTRA_IS_CONVERSATION, false),
+            unreadCount = intent.getIntExtra(EXTRA_UNREAD_COUNT, 1),
         ),
     )
 }
@@ -62,6 +65,7 @@ internal fun mailActionIntent(context: Context, target: MailTarget, action: NewM
         .putExtra(EXTRA_EMAIL_ID, target.emailId)
         .putExtra(EXTRA_THREAD_ID, target.threadId)
         .putExtra(EXTRA_IS_CONVERSATION, target.isConversation)
+        .putExtra(EXTRA_UNREAD_COUNT, target.unreadCount)
         .putExtra(EXTRA_ACTION, action.id)
 
 internal fun mailActionPendingIntent(context: Context, target: MailTarget, action: NewMailAction): PendingIntent =
@@ -84,6 +88,7 @@ internal fun mailActionFrom(intent: Intent?): Pair<NewMailAction, MailTarget>? {
         emailId = emailId,
         threadId = intent.getStringExtra(EXTRA_THREAD_ID),
         isConversation = intent.getBooleanExtra(EXTRA_IS_CONVERSATION, false),
+        unreadCount = intent.getIntExtra(EXTRA_UNREAD_COUNT, 1),
     )
     return action to target
 }

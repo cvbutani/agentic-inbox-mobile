@@ -65,8 +65,20 @@ class FakeEmailDao : EmailDao {
         if (index >= 0) rows[index] = rows[index].copy(read = true, threadUnreadCount = 0)
     }
 
+    override suspend fun markThreadRead(mailboxId: String, threadId: String) {
+        for (i in rows.indices) {
+            if (rows[i].mailboxId == mailboxId && rows[i].threadId == threadId) {
+                rows[i] = rows[i].copy(read = true, threadUnreadCount = 0)
+            }
+        }
+    }
+
     override suspend fun deleteById(mailboxId: String, emailId: String) {
         rows.removeAll { it.mailboxId == mailboxId && it.id == emailId }
+    }
+
+    override suspend fun deleteThreadInFolder(mailboxId: String, threadId: String, folderId: String) {
+        rows.removeAll { it.mailboxId == mailboxId && it.threadId == threadId && it.folderId == folderId }
     }
 
     override suspend fun deleteForFolder(mailboxId: String, folderId: String) {

@@ -1092,6 +1092,42 @@ class EmailRepositoryImplTest {
     }
 
     @Test
+    fun `applyLocalAction updates every cached message of a conversation`() = runTest {
+        val dao = FakeEmailDao()
+        fun row(id: String, threadId: String, folder: String = "inbox", read: Boolean = false) = EmailEntity(
+            mailboxId = "mb1", id = id, folderId = folder, subject = "s", sender = "a", recipient = "b",
+            date = "2026-07-16T00:00:00Z", read = read, starred = false, threadId = threadId, snippet = null,
+            threadUnreadCount = 2,
+        )
+        dao.upsertAll(
+            listOf(
+                row("e1", "t1"),
+                row("e2", "t1"),
+                row("e3", "t1", folder = "sent"),
+                row("other", "t2"),
+            ),
+        )
+        val repository = EmailRepositoryImpl(apiFor(MockEngine { _ -> respond(content = "", status = HttpStatusCode.InternalServerError) }), dao)
+
+        repository.applyLocalAction(
+            "mb1", "e1", com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction.MARK_READ,
+            threadId = "t1", isConversation = true,
+        )
+
+        assertTrue(dao.getForFolder("mb1", "inbox").filter { it.threadId == "t1" }.all { it.read && it.threadUnreadCount == 0 })
+        assertTrue(dao.getForFolder("mb1", "sent").single { it.id == "e3" }.read)
+        assertEquals(false, dao.getForFolder("mb1", "inbox").single { it.id == "other" }.read)
+
+        repository.applyLocalAction(
+            "mb1", "e1", com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction.ARCHIVE,
+            threadId = "t1", isConversation = true,
+        )
+
+        assertEquals(listOf("other"), dao.getForFolder("mb1", "inbox").map { it.id })
+        assertEquals(listOf("e3"), dao.getForFolder("mb1", "sent").map { it.id }, "other folders are untouched")
+    }
+
+    @Test
     fun `a rejected token is surfaced instead of falling back to the cached inbox`() = runTest {
         val dao = FakeEmailDao()
         dao.upsertAll(

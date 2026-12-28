@@ -64,7 +64,13 @@ interface EmailRepository {
      * Applies an action taken outside the list (from a notification) to the locally cached rows, so
      * an open or offline list reflects it immediately. Cache only; never throws over a cache miss.
      */
-    suspend fun applyLocalAction(mailboxId: String, emailId: String, action: NewMailAction)
+    suspend fun applyLocalAction(
+        mailboxId: String,
+        emailId: String,
+        action: NewMailAction,
+        threadId: String? = null,
+        isConversation: Boolean = false,
+    )
 
     /** Wipes every locally cached email for every mailbox/folder. See [MailboxRepository.clearCache]. */
     suspend fun clearCache()

@@ -25,6 +25,7 @@ import kotlinx.serialization.json.Json
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import com.sonicstarsolutions.agentic.inbox.domain.model.SearchQuery
+import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
 import com.sonicstarsolutions.agentic.inbox.util.EmailAddressUtils
 import com.sonicstarsolutions.agentic.inbox.util.EmailBodyHtml
@@ -187,10 +188,23 @@ class EmailRepositoryImpl(
     override suspend fun forwardEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit> =
         safeApiCall { api.forwardEmail(mailboxId, emailId, request.toDto()) }.map {}
 
-    override suspend fun applyLocalAction(mailboxId: String, emailId: String, action: NewMailAction) {
+    override suspend fun applyLocalAction(
+        mailboxId: String,
+        emailId: String,
+        action: NewMailAction,
+        threadId: String?,
+        isConversation: Boolean,
+    ) {
+        val thread = threadId?.takeIf { isConversation && it.isNotBlank() }
         when (action) {
-            NewMailAction.MARK_READ -> emailDao.markRead(mailboxId, emailId)
-            NewMailAction.ARCHIVE -> emailDao.deleteById(mailboxId, emailId)
+            NewMailAction.MARK_READ ->
+                if (thread != null) emailDao.markThreadRead(mailboxId, thread) else emailDao.markRead(mailboxId, emailId)
+            NewMailAction.ARCHIVE ->
+                if (thread != null) {
+                    emailDao.deleteThreadInFolder(mailboxId, thread, SystemFolders.INBOX)
+                } else {
+                    emailDao.deleteById(mailboxId, emailId)
+                }
         }
     }
 

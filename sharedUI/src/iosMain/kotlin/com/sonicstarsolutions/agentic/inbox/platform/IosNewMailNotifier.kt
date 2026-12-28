@@ -42,6 +42,7 @@ class IosNewMailNotifier(private val permission: NotificationPermission) : NewMa
                 emailId = notice.emailId,
                 threadId = notice.threadId,
                 isConversation = notice.isConversation,
+                unreadCount = notice.unreadCount,
             )
             setUserInfo(target.toUserInfo().entries.associate { (key, value) -> key as Any? to value as Any? })
             if (notice.emailId != null) setCategoryIdentifier(MAIL_ACTION_CATEGORY)
