@@ -560,16 +560,26 @@ class InboxViewModel(
         pendingDeleteJob?.cancel()
         pendingDeleteJob = null
         val pending = _state.value.pendingDelete ?: return
+        // Snapshot the view the action was staged from: the coroutine runs after this call, and
+        // the user may switch folders or labels before it starts.
+        val wasInboxView = _state.value.currentLabel == null
+        val committedFolder = folderScope()
         _state.update { it.copy(pendingDelete = null) }
         externalScope.launch {
             val result = if (pending.archive) {
-                if (pending.email.isConversation && _state.value.currentLabel == null) {
-                    bulkOne(BulkAction.MOVE, pending.email, SystemFolders.ARCHIVE)
+                if (pending.email.isConversation && wasInboxView) {
+                    bulkOne(
+                        BulkAction.MOVE,
+                        pending.email,
+                        SystemFolders.ARCHIVE,
+                        inboxView = wasInboxView,
+                        folder = committedFolder,
+                    )
                 } else {
                     moveEmailUseCase(mailboxOf(pending.email), pending.email.id, SystemFolders.ARCHIVE)
                 }
-            } else if (pending.email.isConversation && _state.value.currentLabel == null) {
-                bulkOne(BulkAction.DELETE, pending.email)
+            } else if (pending.email.isConversation && wasInboxView) {
+                bulkOne(BulkAction.DELETE, pending.email, inboxView = wasInboxView, folder = committedFolder)
             } else {
                 deleteEmailUseCase(mailboxOf(pending.email), pending.email.id)
             }
@@ -627,12 +637,23 @@ class InboxViewModel(
         )
     }
 
-    /** Applies [action] to one row, as its whole conversation when it is one. */
-    private suspend fun bulkOne(action: BulkAction, email: EmailSummary, folderId: String? = null): Result<Unit> {
+    /**
+     * Applies [action] to one row, as its whole conversation when it is one. [inboxView] and
+     * [folder] default to the current list context, but a deferred action passes the context it
+     * was staged in so a folder or label switch cannot retarget it.
+     */
+    private suspend fun bulkOne(
+        action: BulkAction,
+        email: EmailSummary,
+        folderId: String? = null,
+        inboxView: Boolean = _state.value.currentLabel == null,
+        folder: String? = folderScope(),
+    ): Result<Unit> {
+        val conversations = if (inboxView && email.isConversation) mapOf(email.id to email.threadId!!) else emptyMap()
         val outcome = bulkUpdateEmails(
             mailboxOf(email), action, listOf(email.id), folderId,
-            conversations = conversationsAmong(listOf(email)),
-            folder = folderScope(),
+            conversations = conversations,
+            folder = folder,
         )
         return if (outcome.failed.isEmpty()) Result.success(Unit) else Result.failure(RuntimeException("Couldn't update the conversation"))
     }

@@ -48,6 +48,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -99,6 +100,7 @@ class InboxViewModelTest {
         domain: String? = null,
         newMailState: NewMailStateRepositoryImpl = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage()),
         newMailNotifier: FakeNewMailNotifier = FakeNewMailNotifier(),
+        externalScope: CoroutineScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
     ): InboxViewModel = InboxViewModel(
         getEmails = GetEmailsUseCase(repository),
         getFolders = GetFoldersUseCase(folderRepository),
@@ -126,7 +128,7 @@ class InboxViewModelTest {
         markInboxSeen = MarkInboxSeenUseCase(newMailState, newMailNotifier),
         // Stands in for the app-lifetime scope; shares the test's virtual clock so the undo
         // window can be advanced past.
-        externalScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
+        externalScope = externalScope,
         mailboxId = if (domain == null) "mb1" else "",
         mailboxName = if (domain == null) "Inbox" else "All inboxes",
         domain = domain,
@@ -1554,6 +1556,42 @@ class InboxViewModelTest {
 
         assertEquals(listOf(FakeEmailRepository.MoveCall("mb1", "s1", SystemFolders.ARCHIVE)), repository.moveCalls)
         assertTrue(repository.bulkCalls.isEmpty())
+    }
+
+    @Test
+    fun `a staged archive still commits against the inbox when a label view opens first`() = runTest {
+        val repository = inboxOf(conversation("c1", "t1", 3))
+        // A standard dispatcher holds the commit coroutine until after the view has switched.
+        val viewModel = buildViewModel(repository, externalScope = CoroutineScope(StandardTestDispatcher(testScheduler)))
+
+        viewModel.archiveEmail(conversation("c1", "t1", 3))
+        viewModel.selectLabel(work)
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
+        advanceUntilIdle()
+
+        val call = repository.bulkCalls.single()
+        assertEquals(BulkAction.MOVE, call.action)
+        assertEquals(mapOf("c1" to "t1"), call.conversations)
+        assertEquals(SystemFolders.ARCHIVE, call.folderId)
+        assertEquals(SystemFolders.INBOX, call.folder)
+        assertTrue(repository.moveCalls.isEmpty(), "the staged archive must not fall back to a single-message move")
+    }
+
+    @Test
+    fun `a staged archive still commits against its original folder when another folder opens first`() = runTest {
+        val repository = inboxOf(conversation("c1", "t1", 3))
+        val viewModel = buildViewModel(repository, externalScope = CoroutineScope(StandardTestDispatcher(testScheduler)))
+
+        viewModel.archiveEmail(conversation("c1", "t1", 3))
+        viewModel.selectFolder(workFolder)
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
+        advanceUntilIdle()
+
+        val call = repository.bulkCalls.single()
+        assertEquals(BulkAction.MOVE, call.action)
+        assertEquals(mapOf("c1" to "t1"), call.conversations)
+        assertEquals(SystemFolders.ARCHIVE, call.folderId)
+        assertEquals(SystemFolders.INBOX, call.folder)
     }
 
     @Test
