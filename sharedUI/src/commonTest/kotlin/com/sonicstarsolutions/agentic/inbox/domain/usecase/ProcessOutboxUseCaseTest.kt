@@ -131,13 +131,14 @@ class ProcessOutboxUseCaseTest {
     }
 
     @Test
-    fun `only connectivity, timeouts and 5xx failures are queueable`() {
+    fun `connectivity, timeouts, rate limits and 5xx failures are queueable but permanent 4xx are not`() {
         assertTrue(IllegalStateException("offline").isQueueableSendFailure())
         assertTrue(ApiException(502, "delivery failed").isQueueableSendFailure())
         assertTrue(ApiException(503, "unavailable").isQueueableSendFailure())
         assertTrue(ApiException(408, "timeout").isQueueableSendFailure())
+        assertTrue(ApiException(429, "slow down", retryAfterSeconds = 30).isQueueableSendFailure())
         assertFalse(ApiException(400, "bad recipient").isQueueableSendFailure())
         assertFalse(ApiException(409, "conflict").isQueueableSendFailure())
-        assertFalse(ApiException(429, "slow down").isQueueableSendFailure())
+        assertFalse(ApiException(403, "forbidden").isQueueableSendFailure())
     }
 }

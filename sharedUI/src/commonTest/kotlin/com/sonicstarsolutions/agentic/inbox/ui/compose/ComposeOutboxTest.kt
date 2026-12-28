@@ -176,6 +176,21 @@ class ComposeOutboxTest {
     }
 
     @Test
+    fun `a rate-limited send is queued rather than treated as permanent`() = runTest {
+        val outbox = FakeOutboxRepository()
+        val emails = FakeEmailRepository(sendResult = Result.failure(ApiException(429, "Try again in 30 seconds", retryAfterSeconds = 30)))
+        val viewModel = buildViewModel(emailRepository = emails, outboxRepository = outbox)
+        viewModel.onToChanged("bob@example.dev")
+
+        viewModel.send()
+
+        val queued = outbox.getAll().single()
+        assertEquals("Try again in 30 seconds", queued.lastError)
+        assertFalse(queued.failedPermanently)
+        assertTrue(viewModel.state.value.queued)
+    }
+
+    @Test
     fun `a queued reply remembers which message it answers`() = runTest {
         val outbox = FakeOutboxRepository()
         val emails = FakeEmailRepository(replyResult = Result.failure(IllegalStateException("offline")))
