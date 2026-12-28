@@ -176,6 +176,9 @@ data class ScheduledEmailDto(
     @SerialName("error") val error: String? = null,
     @SerialName("to") val to: String = "",
     @SerialName("subject") val subject: String = "",
+    /** Present on newer servers: how many files ride along and their total size. */
+    @SerialName("attachment_count") val attachmentCount: Int = 0,
+    @SerialName("attachment_size") val attachmentSize: Long = 0,
 )
 
 @Serializable

@@ -454,16 +454,20 @@ class ComposeViewModelTest {
     }
 
     @Test
-    fun `a message with attachments cannot be scheduled`() = runTest {
+    fun `a message with attachments carries them into the scheduled request`() = runTest {
         val schedule = FakeScheduleRepository()
         val viewModel = readyToSend(scheduleRepository = schedule)
         viewModel.addAttachment("a.txt", "text/plain", "hi".encodeToByteArray())
 
         viewModel.scheduleSend(tomorrowMorning, now)
 
-        assertTrue(schedule.scheduleCalls.isEmpty())
-        assertEquals("Scheduled messages can't have attachments yet. Remove them, or send now.", viewModel.state.value.errorMessage)
-        assertFalse(viewModel.state.value.sent)
+        val call = schedule.scheduleCalls.single()
+        val attachment = call.request.attachments.single()
+        assertEquals("a.txt", attachment.filename)
+        assertEquals("text/plain", attachment.mimeType)
+        assertTrue(attachment.bytes.contentEquals("hi".encodeToByteArray()))
+        assertTrue(viewModel.state.value.sent)
+        assertFalse(viewModel.state.value.sending)
     }
 
     @Test

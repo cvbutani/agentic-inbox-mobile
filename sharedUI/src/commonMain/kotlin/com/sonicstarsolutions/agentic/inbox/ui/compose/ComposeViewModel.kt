@@ -535,13 +535,21 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
     /**
      * Queues the message to go out at [sendAt] instead of now. The server holds it and sends it
      * even if this device is off, so on success the composer closes exactly as it does after a
-     * send. Attachments aren't supported by scheduled sends yet, so they are refused up front.
+     * send. Attachments take the same send path as an immediate send and the server keeps their
+     * bytes until the scheduled time.
      */
     fun scheduleSend(sendAt: Instant, now: Instant = Clock.System.now()) {
         val toList = recipientsOrError() ?: return
         if (_state.value.sending || stillFetchingFiles()) return
-        if (_state.value.attachments.isNotEmpty()) {
-            _state.update { it.copy(errorMessage = "Scheduled messages can't have attachments yet. Remove them, or send now.") }
+        // The composer refuses oversized files on add, but a draft saved before that cap (or
+        // built with a different one) must still fail before the request leaves the device.
+        val attachments = _state.value.attachments
+        if (attachments.any { it.bytes.size > MAX_ATTACHMENT_BYTES }) {
+            _state.update { it.copy(errorMessage = "Each attachment must be 15 MB or smaller.") }
+            return
+        }
+        if (attachments.sumOf { it.bytes.size } > MAX_TOTAL_ATTACHMENT_BYTES) {
+            _state.update { it.copy(errorMessage = "Scheduled attachments can't exceed 25 MB in total") }
             return
         }
         SendLater.problemWith(sendAt, now)?.let { problem ->

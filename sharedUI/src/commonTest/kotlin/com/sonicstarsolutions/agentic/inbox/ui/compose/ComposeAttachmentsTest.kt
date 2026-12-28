@@ -1,5 +1,7 @@
 package com.sonicstarsolutions.agentic.inbox.ui.compose
 
+import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeAttachment
+import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteEmailUseCase
@@ -183,5 +185,39 @@ class ComposeAttachmentsTest {
         advanceUntilIdle()
 
         assertTrue(drafts.get(draftId)?.attachments.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `scheduling refuses a saved draft whose attachments exceed the total cap`() = runTest {
+        val chunk = ByteArray(13 * 1024 * 1024)
+        val oversized = listOf(
+            ComposeAttachment("one.bin", "application/octet-stream", chunk),
+            ComposeAttachment("two.bin", "application/octet-stream", chunk),
+        )
+        val drafts = FakeDraftRepository(
+            initial = listOf(
+                Draft(
+                    id = "d1",
+                    mailboxId = "mb1",
+                    to = "bob@example.dev",
+                    body = "Body",
+                    mode = ComposeMode.NEW.name,
+                    updatedAt = 1L,
+                    attachments = oversized,
+                    attachmentsPersisted = true,
+                ),
+            ),
+        )
+        val schedule = FakeScheduleRepository()
+        val viewModel = buildViewModel(draftRepository = drafts, scheduleRepository = schedule, draftId = "d1")
+        advanceUntilIdle()
+
+        viewModel.scheduleSend(
+            kotlin.time.Instant.parse("2026-11-19T08:00:00Z"),
+            kotlin.time.Instant.parse("2026-11-18T09:00:00Z"),
+        )
+
+        assertTrue(schedule.scheduleCalls.isEmpty())
+        assertEquals("Scheduled attachments can't exceed 25 MB in total", viewModel.state.value.errorMessage)
     }
 }

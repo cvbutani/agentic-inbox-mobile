@@ -11,3 +11,10 @@ fun formatFileSize(bytes: Long): String = when {
     bytes >= 1024 -> "${bytes / 1024} KB"
     else -> "$bytes B"
 }
+
+/** "1 attachment (2.8 MB)" etc., or null when there are no files. */
+fun formatAttachmentSummary(count: Int, totalBytes: Long): String? = when {
+    count <= 0 -> null
+    count == 1 -> "1 attachment (${formatFileSize(totalBytes)})"
+    else -> "$count attachments (${formatFileSize(totalBytes)})"
+}

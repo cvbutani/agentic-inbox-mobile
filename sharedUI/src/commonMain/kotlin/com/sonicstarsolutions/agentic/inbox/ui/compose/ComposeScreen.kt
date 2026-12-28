@@ -108,6 +108,8 @@ fun ComposeScreen(
                 showSendLater = false
                 viewModel.scheduleSend(at)
             },
+            attachmentCount = state.attachments.size,
+            attachmentTotalBytes = state.attachments.sumOf { it.bytes.size.toLong() },
         )
     }
 
