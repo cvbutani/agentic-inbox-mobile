@@ -56,17 +56,18 @@ object ComposeRichText {
             return EmailBodyHtml.fromPlainText(source)
         }
 
-        val body = if (safeSignature != null && sigText != null) {
-            val marker = SIGNATURE_MARKER_PREFIX + sigText
-            val index = findAnchoredSignature(normalized, marker)
-            if (index >= 0) {
-                val before = renderBlocks(normalized.substring(0, index).trimEnd('\n'))
-                val after = renderBlocks(normalized.substring(index + marker.length).trimStart('\n'))
-                val signatureBlock = "<div>-- <br>$safeSignature</div>"
-                listOf(before, signatureBlock, after).filter { it.isNotEmpty() }.joinToString("")
-            } else {
-                renderBlocks(normalized)
-            }
+        val marker = if (safeSignature != null && sigText != null) SIGNATURE_MARKER_PREFIX + sigText else null
+        val index = marker?.let { findAnchoredSignature(normalized, it) } ?: -1
+        // A configured signature that isn't actually present in this body (edited/removed) leaves
+        // ordinary plain text on the original plain HTML path, not the block renderer.
+        if (index < 0 && !hasMarkup && !hasQuote) {
+            return EmailBodyHtml.fromPlainText(source)
+        }
+        val body = if (index >= 0 && marker != null && safeSignature != null) {
+            val before = renderBlocks(normalized.substring(0, index).trimEnd('\n'))
+            val after = renderBlocks(normalized.substring(index + marker.length).trimStart('\n'))
+            val signatureBlock = "<div>-- <br>$safeSignature</div>"
+            listOf(before, signatureBlock, after).filter { it.isNotEmpty() }.joinToString("")
         } else {
             renderBlocks(normalized)
         }

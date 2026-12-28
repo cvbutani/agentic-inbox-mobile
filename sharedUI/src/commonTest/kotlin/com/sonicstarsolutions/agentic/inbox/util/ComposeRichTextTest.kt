@@ -101,9 +101,9 @@ class ComposeRichTextTest {
 
     @Test
     fun `an html signature is not injected once the user removed the signature text`() {
-        val html = ComposeRichText.toHtml("Hello", signatureHtml = "<b>Alex</b>", signatureText = "Alex")
+        val html = ComposeRichText.toHtml("Hello\nworld", signatureHtml = "<b>Alex</b>", signatureText = "Alex")
 
-        assertTrue(html.contains("<p>Hello</p>"), html)
+        assertEquals(EmailBodyHtml.fromPlainText("Hello\nworld"), html)
         assertFalse(html.contains("Alex"), html)
     }
 
