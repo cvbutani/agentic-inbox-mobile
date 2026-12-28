@@ -11,6 +11,7 @@ import com.sonicstarsolutions.agentic.inbox.data.repository.ContactRepositoryImp
 import com.sonicstarsolutions.agentic.inbox.data.repository.LabelRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.ScheduleRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.MailboxRepositoryImpl
+import com.sonicstarsolutions.agentic.inbox.data.repository.ImportRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.ThreadRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.domain.repository.AttachmentRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.ConnectionRepository
@@ -22,6 +23,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.repository.ContactRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.LabelRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.ScheduleRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.MailboxRepository
+import com.sonicstarsolutions.agentic.inbox.domain.repository.ImportRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.ThreadRepository
 import com.sonicstarsolutions.agentic.inbox.data.local.KSafeLastSenderStore
 import com.sonicstarsolutions.agentic.inbox.data.local.KSafeSwipeSettingsStorage
@@ -60,5 +62,6 @@ val repositoryModule = module {
     single<ThreadRepository> { ThreadRepositoryImpl(get()) }
     single<DraftRepository> { DraftRepositoryImpl(get()) }
     single<ConnectionRepository> { ConnectionRepositoryImpl(get()) }
+    single<ImportRepository> { ImportRepositoryImpl(get()) }
     single<AttachmentRepository> { AttachmentRepositoryImpl(get(), get()) }
 }

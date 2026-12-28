@@ -66,6 +66,12 @@ data class MailboxSettings(
     val mailboxId: String,
 ) : AppDestination
 
+/** Import mail from another provider (IMAP) into one mailbox. */
+@Serializable
+data class MailboxImport(
+    val mailboxId: String,
+) : AppDestination
+
 @Serializable
 data class Scheduled(
     val mailboxId: String,
@@ -102,6 +108,7 @@ internal val appNavConfiguration = SavedStateConfiguration {
             subclass(Search::class, Search.serializer())
             subclass(AppSettings::class, AppSettings.serializer())
             subclass(MailboxSettings::class, MailboxSettings.serializer())
+            subclass(MailboxImport::class, MailboxImport.serializer())
             subclass(Scheduled::class, Scheduled.serializer())
         }
     }

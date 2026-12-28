@@ -30,6 +30,10 @@ import kotlinx.coroutines.flow.onStart
 import com.sonicstarsolutions.agentic.inbox.domain.repository.ScheduleRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.MailboxRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.ThreadRepository
+import com.sonicstarsolutions.agentic.inbox.domain.model.ImapConnection
+import com.sonicstarsolutions.agentic.inbox.domain.model.ImportStatus
+import com.sonicstarsolutions.agentic.inbox.domain.model.ProbeResult
+import com.sonicstarsolutions.agentic.inbox.domain.repository.ImportRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -536,6 +540,74 @@ class FakeLiveUpdates : LiveUpdates {
         .onStart { collectors++ }
 
     suspend fun emit(scope: LiveScope) = flow.emit(scope)
+}
+
+class FakeImportRepository(
+    var statusResult: Result<ImportStatus> = Result.success(ImportStatus()),
+    var statusHandler: ((String) -> Result<ImportStatus>)? = null,
+    var testResult: Result<ProbeResult> = Result.success(ProbeResult(emptyList(), 0)),
+    var startResult: Result<ImportStatus> = Result.success(ImportStatus(status = com.sonicstarsolutions.agentic.inbox.domain.model.ImportJobStatus.RUNNING)),
+    var cancelResult: Result<ImportStatus> = Result.success(ImportStatus(status = com.sonicstarsolutions.agentic.inbox.domain.model.ImportJobStatus.CANCELED)),
+    var retryResult: Result<ImportStatus> = Result.success(ImportStatus(status = com.sonicstarsolutions.agentic.inbox.domain.model.ImportJobStatus.RUNNING)),
+    var dismissResult: Result<ImportStatus> = Result.success(ImportStatus()),
+) : ImportRepository {
+    data class StartCall(
+        val mailboxId: String,
+        val connection: ImapConnection,
+        val folderMap: Map<String, String?>,
+    )
+
+    val testCalls = mutableListOf<Pair<String, ImapConnection>>()
+    val startCalls = mutableListOf<StartCall>()
+    val statusCalls = mutableListOf<String>()
+    val cancelCalls = mutableListOf<String>()
+    val retryCalls = mutableListOf<Pair<String, String>>()
+    val dismissCalls = mutableListOf<String>()
+
+    var testGate: CompletableDeferred<Unit>? = null
+    var startGate: CompletableDeferred<Unit>? = null
+    var cancelGate: CompletableDeferred<Unit>? = null
+    var retryGate: CompletableDeferred<Unit>? = null
+    var dismissGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun testConnection(mailboxId: String, connection: ImapConnection): Result<ProbeResult> {
+        testCalls += mailboxId to connection
+        testGate?.await()
+        return testResult
+    }
+
+    override suspend fun startImport(
+        mailboxId: String,
+        connection: ImapConnection,
+        folderMap: Map<String, String?>,
+    ): Result<ImportStatus> {
+        startCalls += StartCall(mailboxId, connection, folderMap)
+        startGate?.await()
+        return startResult
+    }
+
+    override suspend fun getStatus(mailboxId: String): Result<ImportStatus> {
+        statusCalls += mailboxId
+        return statusHandler?.invoke(mailboxId) ?: statusResult
+    }
+
+    override suspend fun cancelImport(mailboxId: String): Result<ImportStatus> {
+        cancelCalls += mailboxId
+        cancelGate?.await()
+        return cancelResult
+    }
+
+    override suspend fun retryFailed(mailboxId: String, password: String): Result<ImportStatus> {
+        retryCalls += mailboxId to password
+        retryGate?.await()
+        return retryResult
+    }
+
+    override suspend fun dismissFailures(mailboxId: String): Result<ImportStatus> {
+        dismissCalls += mailboxId
+        dismissGate?.await()
+        return dismissResult
+    }
 }
 
 class FakeLastSenderStore(initial: Map<String, String> = emptyMap()) : com.sonicstarsolutions.agentic.inbox.domain.repository.LastSenderStore {

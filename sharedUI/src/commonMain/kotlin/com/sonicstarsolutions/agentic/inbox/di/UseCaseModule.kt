@@ -47,6 +47,12 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetDomainSettingsUseC
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxSettingsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.UpdateDomainSettingsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.UpdateMailboxSettingsUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.TestImapConnectionUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.StartImapImportUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetImapImportStatusUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.CancelImapImportUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.RetryFailedImapImportUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.DismissImapImportFailuresUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveCredentialsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveDraftsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RenameFolderUseCase
@@ -127,4 +133,10 @@ val useCaseModule = module {
     singleOf(::GetDomainSettingsUseCase)
     singleOf(::UpdateDomainSettingsUseCase)
     singleOf(::UpdateMailboxSettingsUseCase)
+    singleOf(::TestImapConnectionUseCase)
+    singleOf(::StartImapImportUseCase)
+    singleOf(::GetImapImportStatusUseCase)
+    singleOf(::CancelImapImportUseCase)
+    singleOf(::RetryFailedImapImportUseCase)
+    singleOf(::DismissImapImportFailuresUseCase)
 }

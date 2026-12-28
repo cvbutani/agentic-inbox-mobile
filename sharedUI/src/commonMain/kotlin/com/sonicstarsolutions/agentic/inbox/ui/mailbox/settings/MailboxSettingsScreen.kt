@@ -21,6 +21,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Save
@@ -72,6 +73,7 @@ fun MailboxSettingsScreen(
     mailboxId: String,
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
+    onOpenImport: () -> Unit = {},
     viewModel: MailboxSettingsViewModel = koinViewModel { parametersOf(mailboxId) },
     notificationsViewModel: MailboxNotificationsViewModel = koinViewModel { parametersOf(mailboxId) },
 ) {
@@ -195,8 +197,39 @@ fun MailboxSettingsScreen(
                     onEnabledChanged = notificationsViewModel::onEnabledChanged,
                     onIntervalChosen = notificationsViewModel::onIntervalChosen,
                 )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                SectionLabel("Moving in")
+                ImportMailRow(onClick = onOpenImport)
             }
         }
+    }
+}
+
+/** Opens the IMAP import screen — copy mail in from Gmail, iCloud or any IMAP account. */
+@Composable
+private fun ImportMailRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = "Import mail", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = "Copy mail from Gmail, iCloud, Yahoo or another IMAP account",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

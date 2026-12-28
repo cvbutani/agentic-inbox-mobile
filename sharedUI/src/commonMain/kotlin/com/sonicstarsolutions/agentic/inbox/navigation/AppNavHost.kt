@@ -17,6 +17,7 @@ import com.sonicstarsolutions.agentic.inbox.ui.compose.ComposeScreen
 import com.sonicstarsolutions.agentic.inbox.ui.inbox.InboxListDetailScreen
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.picker.MailboxPickerScreen
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.MailboxSettingsScreen
+import com.sonicstarsolutions.agentic.inbox.ui.mailimport.MailboxImportScreen
 import com.sonicstarsolutions.agentic.inbox.ui.scheduled.ScheduledScreen
 import com.sonicstarsolutions.agentic.inbox.ui.onboarding.OnboardingScreen
 import com.sonicstarsolutions.agentic.inbox.ui.search.SearchScreen
@@ -127,6 +128,7 @@ fun AppNavHost() {
                         navigator.goTo(Compose(mailboxId = key.mailboxId, mode = ComposeMode.NEW.name, domain = key.domain))
                     },
                     onOpenSettings = { navigator.goTo(MailboxSettings(mailboxId = key.mailboxId)) },
+                    onOpenImport = { navigator.goTo(MailboxImport(mailboxId = key.mailboxId)) },
                     onOpenScheduled = { navigator.goTo(Scheduled(mailboxId = key.mailboxId)) },
                     onSearch = {
                         navigator.goTo(Search(mailboxId = key.mailboxId, domain = key.domain))
@@ -147,6 +149,14 @@ fun AppNavHost() {
 
             entry<MailboxSettings> { key ->
                 MailboxSettingsScreen(
+                    mailboxId = key.mailboxId,
+                    onBack = { navigator.goBack() },
+                    onOpenImport = { navigator.goTo(MailboxImport(mailboxId = key.mailboxId)) },
+                )
+            }
+
+            entry<MailboxImport> { key ->
+                MailboxImportScreen(
                     mailboxId = key.mailboxId,
                     onBack = { navigator.goBack() },
                 )

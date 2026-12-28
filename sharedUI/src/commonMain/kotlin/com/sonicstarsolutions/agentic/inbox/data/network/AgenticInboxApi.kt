@@ -15,7 +15,12 @@ import com.sonicstarsolutions.agentic.inbox.data.network.dto.LabelDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.LabelInputDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.LabelUpdateDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.LabelsResponseDto
+import com.sonicstarsolutions.agentic.inbox.data.network.dto.ImapConnectionDto
+import com.sonicstarsolutions.agentic.inbox.data.network.dto.ImapImportStatusDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.MailboxDto
+import com.sonicstarsolutions.agentic.inbox.data.network.dto.ProbeResultDto
+import com.sonicstarsolutions.agentic.inbox.data.network.dto.RetryFailedImportDto
+import com.sonicstarsolutions.agentic.inbox.data.network.dto.StartImapImportDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.MoveEmailRequestDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.ScheduleRequestDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.ScheduleResponseDto
@@ -288,4 +293,33 @@ interface AgenticInboxApi {
         @Path("emailId") emailId: String,
         @Path("attachmentId") attachmentId: String,
     ): ByteArray
+
+    // -- Import mail from another provider (IMAP). The password is sent on test/start/retry-failed
+    // and is never returned by the server, so it never appears in a response DTO.
+    @POST("/api/v1/mailboxes/{mailboxId}/import/imap/test")
+    suspend fun testImapConnection(
+        @Path("mailboxId") mailboxId: String,
+        @Body body: ImapConnectionDto,
+    ): ProbeResultDto
+
+    @POST("/api/v1/mailboxes/{mailboxId}/import/imap/start")
+    suspend fun startImapImport(
+        @Path("mailboxId") mailboxId: String,
+        @Body body: StartImapImportDto,
+    ): ImapImportStatusDto
+
+    @GET("/api/v1/mailboxes/{mailboxId}/import/imap/status")
+    suspend fun getImapImportStatus(@Path("mailboxId") mailboxId: String): ImapImportStatusDto
+
+    @POST("/api/v1/mailboxes/{mailboxId}/import/imap/cancel")
+    suspend fun cancelImapImport(@Path("mailboxId") mailboxId: String): ImapImportStatusDto
+
+    @POST("/api/v1/mailboxes/{mailboxId}/import/imap/retry-failed")
+    suspend fun retryFailedImapImport(
+        @Path("mailboxId") mailboxId: String,
+        @Body body: RetryFailedImportDto,
+    ): ImapImportStatusDto
+
+    @POST("/api/v1/mailboxes/{mailboxId}/import/imap/dismiss-failures")
+    suspend fun dismissImapImportFailures(@Path("mailboxId") mailboxId: String): ImapImportStatusDto
 }
