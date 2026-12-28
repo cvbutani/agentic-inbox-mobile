@@ -21,4 +21,6 @@ data class DraftEntity(
     val originalEmailId: String?,
     val threadId: String?,
     val updatedAt: Long,
+    /** JSON array of { filename, mimeType, bytes (base64) }; null when the draft has no files. */
+    val attachmentsJson: String?,
 )
