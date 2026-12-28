@@ -712,7 +712,13 @@ class InboxViewModelTest {
 
         assertEquals(listOf(summary("e2")), viewModel.state.value.emails)
         assertEquals(1, viewModel.state.value.totalCount)
+        assertEquals(summary("e1"), viewModel.state.value.pendingDelete?.email)
+        assertTrue(repository.moveCalls.isEmpty(), "archive should not reach the server inside the undo window")
+
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
+
         assertEquals(listOf(FakeEmailRepository.MoveCall("mb1", "e1", SystemFolders.ARCHIVE)), repository.moveCalls)
+        assertNull(viewModel.state.value.pendingDelete)
     }
 
     @Test
@@ -724,10 +730,56 @@ class InboxViewModelTest {
         val viewModel = buildViewModel(repository)
 
         viewModel.archiveEmail(summary("e1"))
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
 
         assertEquals(listOf(summary("e1"), summary("e2")), viewModel.state.value.emails)
         assertEquals(2, viewModel.state.value.totalCount)
         assertEquals("offline", viewModel.state.value.errorMessage)
+    }
+
+    @Test
+    fun `undoPendingDelete after archive restores the row and never moves it`() = runTest {
+        val repository = FakeEmailRepository(
+            handler = { _, _, _, _ -> Result.success(EmailPage(listOf(summary("e1"), summary("e2"), summary("e3")), totalCount = 3)) },
+        )
+        val viewModel = buildViewModel(repository)
+
+        viewModel.archiveEmail(summary("e2"))
+        viewModel.undoPendingDelete()
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
+
+        assertEquals(listOf(summary("e1"), summary("e2"), summary("e3")), viewModel.state.value.emails)
+        assertEquals(3, viewModel.state.value.totalCount)
+        assertNull(viewModel.state.value.pendingDelete)
+        assertTrue(repository.moveCalls.isEmpty(), "an undone archive must never reach the server")
+    }
+
+    @Test
+    fun `a staged archive still reaches the server if the screen goes away first`() = runTest {
+        val repository = FakeEmailRepository(
+            handler = { _, _, _, _ -> Result.success(EmailPage(listOf(summary("e1")), totalCount = 1)) },
+        )
+        val viewModel = buildViewModel(repository)
+
+        viewModel.archiveEmail(summary("e1"))
+        viewModel.viewModelScope.cancel()
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
+
+        assertEquals(listOf(FakeEmailRepository.MoveCall("mb1", "e1", SystemFolders.ARCHIVE)), repository.moveCalls)
+    }
+
+    @Test
+    fun `archiving then deleting commits the archive first and stages the delete`() = runTest {
+        val repository = FakeEmailRepository(
+            handler = { _, _, _, _ -> Result.success(EmailPage(listOf(summary("e1"), summary("e2")), totalCount = 2)) },
+        )
+        val viewModel = buildViewModel(repository)
+
+        viewModel.archiveEmail(summary("e1"))
+        viewModel.deleteEmail(summary("e2"))
+
+        assertEquals(listOf(FakeEmailRepository.MoveCall("mb1", "e1", SystemFolders.ARCHIVE)), repository.moveCalls)
+        assertEquals(summary("e2"), viewModel.state.value.pendingDelete?.email)
     }
 
     @Test
@@ -1482,6 +1534,7 @@ class InboxViewModelTest {
         val viewModel = buildViewModel(repository)
 
         viewModel.archiveEmail(conversation("c1", "t1", 3))
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
 
         assertTrue(repository.moveCalls.isEmpty(), "a lone message move would leave the rest of the conversation behind")
         val call = repository.bulkCalls.single()
@@ -1497,6 +1550,7 @@ class InboxViewModelTest {
         val viewModel = buildViewModel(repository)
 
         viewModel.archiveEmail(summary("s1"))
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
 
         assertEquals(listOf(FakeEmailRepository.MoveCall("mb1", "s1", SystemFolders.ARCHIVE)), repository.moveCalls)
         assertTrue(repository.bulkCalls.isEmpty())
@@ -1511,6 +1565,7 @@ class InboxViewModelTest {
         val viewModel = buildViewModel(repository)
 
         viewModel.archiveEmail(conversation("c1", "t1", 3))
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
 
         assertEquals(listOf("c1"), viewModel.state.value.emails.map { it.id })
         assertTrue(viewModel.state.value.errorMessage != null)
@@ -1617,6 +1672,7 @@ class InboxViewModelTest {
 
         folders.result = inboxUnread(1)
         viewModel.archiveEmail(summary("s1"))
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
 
         assertEquals(1, viewModel.state.value.folders.first { it.id == SystemFolders.INBOX }.unreadCount)
     }
@@ -1764,6 +1820,7 @@ class InboxViewModelTest {
         val viewModel = buildViewModel(repository, domain = "example.com")
 
         viewModel.archiveEmail(row("b1", bob))
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
 
         assertEquals(listOf(FakeEmailRepository.MoveCall(bob, "b1", SystemFolders.ARCHIVE)), repository.moveCalls)
     }
@@ -1835,6 +1892,7 @@ class InboxViewModelTest {
         val viewModel = buildViewModel(repository)
 
         viewModel.archiveEmail(summary("s1"))
+        advanceTimeBy(InboxViewModel.UNDO_WINDOW_MILLIS + 1)
 
         assertEquals("mb1", repository.moveCalls.single().mailboxId)
     }

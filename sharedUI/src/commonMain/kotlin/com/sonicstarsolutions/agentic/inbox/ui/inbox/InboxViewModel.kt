@@ -45,11 +45,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** An email swiped away but not yet deleted server-side — held for [InboxViewModel.UNDO_WINDOW_MILLIS]
- * so "Undo" can put it back at [originalIndex] without the row ever having really gone. */
+/** An email swiped away but not yet archived or deleted server-side — held for
+ * [InboxViewModel.UNDO_WINDOW_MILLIS] so "Undo" can put it back at [originalIndex] without the
+ * action ever having reached the server. [archive] tells Archive apart from Delete when it commits. */
 data class PendingDelete(
     val email: EmailSummary,
     val originalIndex: Int,
+    val archive: Boolean = false,
 )
 
 data class InboxUiState(
@@ -487,13 +489,9 @@ class InboxViewModel(
         }
     }
 
-    fun archiveEmail(email: EmailSummary) = removeOptimistically(email) {
-        if (email.isConversation && _state.value.currentLabel == null) {
-            bulkOne(BulkAction.MOVE, email, SystemFolders.ARCHIVE)
-        } else {
-            moveEmailUseCase(mailboxOf(email), email.id, SystemFolders.ARCHIVE)
-        }
-    }
+    /** Swipe-archive is staged like delete: the row leaves at once and the move waits out the
+     * undo window, so Undo can take it back without any server call. */
+    fun archiveEmail(email: EmailSummary) = stagePending(email, archive = true)
 
     /** Deleting is permanent, so a swipe only asks; [confirmDelete] does it. */
     fun requestDelete(email: EmailSummary) {
@@ -518,7 +516,11 @@ class InboxViewModel(
      * server call is deferred by [UNDO_WINDOW_MILLIS] so [undoPendingDelete] can take it back.
      * Only one delete is ever pending — starting another lands the previous one first.
      */
-    fun deleteEmail(email: EmailSummary) {
+    fun deleteEmail(email: EmailSummary) = stagePending(email, archive = false)
+
+    /** Drops [email] from the list and holds the server action for the undo window. Only one
+     * action is ever pending — starting another lands the previous one first. */
+    private fun stagePending(email: EmailSummary, archive: Boolean) {
         commitPendingDelete()
         val originalIndex = _state.value.emails.indexOf(email)
         if (originalIndex < 0) return
@@ -526,7 +528,7 @@ class InboxViewModel(
             current.copy(
                 emails = current.emails.filterNot { it.id == email.id },
                 totalCount = (current.totalCount - 1).coerceAtLeast(0),
-                pendingDelete = PendingDelete(email, originalIndex),
+                pendingDelete = PendingDelete(email, originalIndex, archive = archive),
             )
         }
         pendingDeleteJob = externalScope.launch {
@@ -560,7 +562,13 @@ class InboxViewModel(
         val pending = _state.value.pendingDelete ?: return
         _state.update { it.copy(pendingDelete = null) }
         externalScope.launch {
-            val result = if (pending.email.isConversation && _state.value.currentLabel == null) {
+            val result = if (pending.archive) {
+                if (pending.email.isConversation && _state.value.currentLabel == null) {
+                    bulkOne(BulkAction.MOVE, pending.email, SystemFolders.ARCHIVE)
+                } else {
+                    moveEmailUseCase(mailboxOf(pending.email), pending.email.id, SystemFolders.ARCHIVE)
+                }
+            } else if (pending.email.isConversation && _state.value.currentLabel == null) {
                 bulkOne(BulkAction.DELETE, pending.email)
             } else {
                 deleteEmailUseCase(mailboxOf(pending.email), pending.email.id)
@@ -572,29 +580,8 @@ class InboxViewModel(
                     current.copy(
                         emails = restored,
                         totalCount = current.totalCount + 1,
-                        errorMessage = t.message ?: t::class.simpleName ?: "Failed to delete",
-                    )
-                }
-            }
-        }
-    }
-
-    /** Optimistically drops [email] from the list (swipe actions read as instant), restoring it
-     * at its original position if the server call fails. */
-    private fun removeOptimistically(email: EmailSummary, action: suspend () -> Result<Unit>) {
-        val originalIndex = _state.value.emails.indexOf(email)
-        if (originalIndex < 0) return
-        _state.update { current ->
-            current.copy(emails = current.emails.filterNot { it.id == email.id }, totalCount = (current.totalCount - 1).coerceAtLeast(0))
-        }
-        viewModelScope.launch {
-            action().onSuccess { loadFolders() }.onFailure { t ->
-                _state.update { current ->
-                    val restored = current.emails.toMutableList().apply { add(originalIndex.coerceAtMost(size), email) }
-                    current.copy(
-                        emails = restored,
-                        totalCount = current.totalCount + 1,
-                        errorMessage = t.message ?: t::class.simpleName ?: "Failed to update",
+                        errorMessage = t.message ?: t::class.simpleName
+                            ?: if (pending.archive) "Failed to archive" else "Failed to delete",
                     )
                 }
             }
