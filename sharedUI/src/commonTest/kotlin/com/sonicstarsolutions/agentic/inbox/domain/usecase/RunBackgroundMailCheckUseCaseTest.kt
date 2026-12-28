@@ -7,6 +7,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeCredentialsRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeFolderRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailNotifier
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNotificationSettingsRepository
@@ -31,6 +32,7 @@ class RunBackgroundMailCheckUseCaseTest {
                 result = Result.success(listOf(Mailbox(id = "a", email = "a@example.dev", name = "a"))),
             ),
             emails = emails,
+            folders = FakeFolderRepository(),
             state = state,
             notifier = FakeNewMailNotifier(),
             refreshBadge = RefreshAppBadgeUseCase(settings, state, FakeAppBadge()),

@@ -122,8 +122,11 @@ private class MailNotificationDelegate(
         val action = NewMailAction.fromId(actionId)
         if (target != null && action != null) {
             scope.launch {
-                handleAction(action, target)
-                dispatch_async(dispatch_get_main_queue()) { withCompletionHandler() }
+                try {
+                    handleAction(action, target)
+                } finally {
+                    dispatch_async(dispatch_get_main_queue()) { withCompletionHandler() }
+                }
             }
             return
         }

@@ -82,7 +82,7 @@ val useCaseModule = module {
     single {
         val visibility = get<AppVisibility>()
         NewMailChecker(
-            get(), get(), get(), get(), get(), get<RefreshAppBadgeUseCase>(),
+            get(), get(), get(), get(), get(), get(), get<RefreshAppBadgeUseCase>(),
             isAppInForeground = { visibility.isForeground },
         )
     }

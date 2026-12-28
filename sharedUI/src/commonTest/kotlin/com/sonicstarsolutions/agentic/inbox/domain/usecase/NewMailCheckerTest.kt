@@ -8,8 +8,10 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.MailboxNotificationOverride
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
 import com.sonicstarsolutions.agentic.inbox.domain.model.QuietHours
+import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeFolderRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailNotifier
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNotificationSettingsRepository
@@ -36,6 +38,16 @@ class NewMailCheckerTest {
             (inboxes[mailboxId] ?: Result.success(emptyList())).map { EmailPage(it, it.size) }
         },
     )
+    private val folders = FakeFolderRepository().apply {
+        handler = { mailboxId ->
+            val unread = (inboxes[mailboxId]?.getOrNull().orEmpty()).count { it.isUnread() }
+            Result.success(
+                SystemFolders.defaults.map { folder ->
+                    if (folder.id == SystemFolders.INBOX) folder.copy(unreadCount = unread) else folder
+                },
+            )
+        }
+    }
     private val state = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
     private val notifier = FakeNewMailNotifier()
     private val badge = FakeAppBadge()
@@ -47,6 +59,7 @@ class NewMailCheckerTest {
             settings = settings,
             mailboxes = mailboxes,
             emails = emails,
+            folders = folders,
             state = state,
             notifier = notifier,
             refreshBadge = RefreshAppBadgeUseCase(settings, state, badge),
@@ -329,6 +342,23 @@ class NewMailCheckerTest {
         checker.check()
 
         assertEquals(3, badge.count)
+    }
+
+    @Test
+    fun `the badge uses the server folder unread count beyond the fetched page`() = runTest {
+        setInbox("a", mail("a0", 0))
+        folders.handler = { mailboxId ->
+            Result.success(
+                SystemFolders.defaults.map { folder ->
+                    val unread = if (folder.id == SystemFolders.INBOX && mailboxId == "a") 120 else 0
+                    folder.copy(unreadCount = unread)
+                },
+            )
+        }
+
+        checker.check()
+
+        assertEquals(120, badge.count)
     }
 
     @Test

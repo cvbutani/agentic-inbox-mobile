@@ -93,6 +93,9 @@ class FakeFolderRepository(
 
     var getFoldersCalls = 0
 
+    /** Optional per-mailbox handler; when set it overrides [result]. */
+    var handler: ((String) -> Result<List<Folder>>)? = null
+
     var domainResult: Result<List<Folder>> = Result.success(SystemFolders.defaults)
     var getDomainFoldersCalls = 0
 
@@ -103,7 +106,7 @@ class FakeFolderRepository(
 
     override suspend fun getFolders(mailboxId: String): Result<List<Folder>> {
         getFoldersCalls++
-        return result
+        return handler?.invoke(mailboxId) ?: result
     }
 
     override suspend fun createFolder(mailboxId: String, name: String): Result<Folder> {

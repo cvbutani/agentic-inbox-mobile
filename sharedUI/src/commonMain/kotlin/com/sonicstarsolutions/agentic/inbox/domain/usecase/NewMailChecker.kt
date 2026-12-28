@@ -8,6 +8,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
 import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.domain.model.displayName
 import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
+import com.sonicstarsolutions.agentic.inbox.domain.repository.FolderRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.MailboxRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NewMailStateRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NotificationSettingsRepository
@@ -35,6 +36,7 @@ class NewMailChecker(
     private val settings: NotificationSettingsRepository,
     private val mailboxes: MailboxRepository,
     private val emails: EmailRepository,
+    private val folders: FolderRepository,
     private val state: NewMailStateRepository,
     private val notifier: NewMailNotifier,
     private val refreshBadge: RefreshAppBadgeUseCase,
@@ -119,7 +121,13 @@ class NewMailChecker(
                 return MailboxCheck.Failed(e)
             }
         }
-        state.setUnreadCount(mailboxId, page.emails.count { it.isUnread() })
+        // The server's folder unread count is authoritative; the fetched page may be capped at
+        // CHECK_LIMIT rows. Fall back to the rows we have only when folders can't be read.
+        val unreadCount = folders.getFolders(mailboxId).getOrNull()
+            ?.firstOrNull { it.id == SystemFolders.INBOX }
+            ?.unreadCount
+            ?: page.emails.count { it.isUnread() }
+        state.setUnreadCount(mailboxId, unreadCount)
         state.advanceWatermark(mailboxId, page.emails.mapNotNull { it.receivedAtMillis() }.maxOrNull() ?: 0)
         state.recordCheck(mailboxId, at)
         return MailboxCheck.Checked(fresh.size)
