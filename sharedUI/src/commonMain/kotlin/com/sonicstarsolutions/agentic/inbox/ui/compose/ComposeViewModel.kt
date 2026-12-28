@@ -338,10 +338,10 @@ class ComposeViewModel(
             _state.update { it.copy(errorMessage = "\"$filename\" is larger than 15 MB") }
             return
         }
-        // Same overflow-safe Long cap check as the schedule path.
+        // Same overflow-safe Long cap check as the schedule path; keep its per-file vs total message.
         val sizesWithNew = _state.value.attachments.map { it.bytes.size.toLong() } + bytes.size.toLong()
-        if (scheduledAttachmentError(sizesWithNew) != null) {
-            _state.update { it.copy(errorMessage = "Attachments can't exceed 25 MB in total") }
+        scheduledAttachmentError(sizesWithNew)?.let { message ->
+            _state.update { it.copy(errorMessage = message) }
             return
         }
         edit {

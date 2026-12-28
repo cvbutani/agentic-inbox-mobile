@@ -188,6 +188,36 @@ class ComposeAttachmentsTest {
     }
 
     @Test
+    fun `adding to a draft with a legacy oversized attachment reports the per-file message`() = runTest {
+        val drafts = FakeDraftRepository(
+            initial = listOf(
+                Draft(
+                    id = "d1",
+                    mailboxId = "mb1",
+                    to = "bob@example.dev",
+                    mode = ComposeMode.NEW.name,
+                    updatedAt = 1L,
+                    attachments = listOf(
+                        ComposeAttachment(
+                            "huge.bin",
+                            "application/octet-stream",
+                            ByteArray(ComposeViewModel.MAX_ATTACHMENT_BYTES + 1),
+                        ),
+                    ),
+                    attachmentsPersisted = true,
+                ),
+            ),
+        )
+        val viewModel = buildViewModel(draftRepository = drafts, draftId = "d1")
+        advanceUntilIdle()
+
+        viewModel.addAttachment("small.txt", "text/plain", byteArrayOf(1))
+
+        assertEquals("Each attachment must be 15 MB or smaller.", viewModel.state.value.errorMessage)
+        assertEquals(1, viewModel.state.value.attachments.size)
+    }
+
+    @Test
     fun `the scheduled attachment total guard is overflow-safe across many files`() {
         val fifteenMb = 15L * 1024 * 1024
         assertEquals(
