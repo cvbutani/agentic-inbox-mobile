@@ -23,6 +23,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.ReadAttachmentUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ReplyEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SaveDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SendEmailUseCase
+import com.sonicstarsolutions.agentic.inbox.util.ComposeRichText
 import com.sonicstarsolutions.agentic.inbox.util.EmailAddressUtils
 import com.sonicstarsolutions.agentic.inbox.util.HtmlTextExtractor
 import com.sonicstarsolutions.agentic.inbox.util.RecipientTokens
@@ -135,6 +136,7 @@ class ComposeViewModel(
     private var suggestJob: Job? = null
     private var mailboxFromDisplay: String = ""
     private var signatureText: String? = null
+    private var signatureHtml: String? = null
     private var autosaveJob: Job? = null
 
     /** True while a forward is still fetching the original's files — sending now would drop them. */
@@ -227,7 +229,12 @@ class ComposeViewModel(
                     selectedFrom = mailbox.email,
                 )
             }
-            signatureText = mailbox.signatureText.takeIf { mailbox.signatureEnabled && !it.isNullOrBlank() }
+            val enabled = mailbox.signatureEnabled
+            val html = mailbox.signatureHtml?.takeIf { enabled && it.isNotBlank() }
+            val text = mailbox.signatureText?.takeIf { it.isNotBlank() }
+                ?: html?.let { HtmlTextExtractor.toEditableText(it) }?.takeIf { it.isNotBlank() }
+            signatureHtml = html
+            signatureText = text.takeIf { enabled }
         }
     }
 
@@ -584,16 +591,20 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         _state.update { it.copy(sending = true, errorMessage = null) }
     }
 
-    private fun buildRequest(toList: List<String>) = ComposeEmailRequest(
-        fromEmail = _state.value.selectedFrom.ifBlank { fromEmail },
-        fromName = fromName,
-        to = toList,
-        cc = EmailAddressUtils.parseAddressList(_state.value.cc),
-        bcc = EmailAddressUtils.parseAddressList(_state.value.bcc),
-        subject = _state.value.subject.trim(),
-        body = _state.value.body,
-        attachments = _state.value.attachments,
-    )
+    private fun buildRequest(toList: List<String>): ComposeEmailRequest {
+        val source = _state.value.body
+        return ComposeEmailRequest(
+            fromEmail = _state.value.selectedFrom.ifBlank { fromEmail },
+            fromName = fromName,
+            to = toList,
+            cc = EmailAddressUtils.parseAddressList(_state.value.cc),
+            bcc = EmailAddressUtils.parseAddressList(_state.value.bcc),
+            subject = _state.value.subject.trim(),
+            body = ComposeRichText.toPlainText(source),
+            htmlBody = ComposeRichText.toHtml(source, signatureHtml = signatureHtml, signatureText = signatureText),
+            attachments = _state.value.attachments,
+        )
+    }
 
     private suspend fun finishSending(result: Result<Unit>, failureFallback: String) {
         result
