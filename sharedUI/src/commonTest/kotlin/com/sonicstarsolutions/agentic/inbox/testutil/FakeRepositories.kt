@@ -569,6 +569,7 @@ class FakeImportRepository(
     var cancelGate: CompletableDeferred<Unit>? = null
     var retryGate: CompletableDeferred<Unit>? = null
     var dismissGate: CompletableDeferred<Unit>? = null
+    var statusGate: CompletableDeferred<Unit>? = null
 
     override suspend fun testConnection(mailboxId: String, connection: ImapConnection): Result<ProbeResult> {
         testCalls += mailboxId to connection
@@ -588,6 +589,7 @@ class FakeImportRepository(
 
     override suspend fun getStatus(mailboxId: String): Result<ImportStatus> {
         statusCalls += mailboxId
+        statusGate?.await()
         return statusHandler?.invoke(mailboxId) ?: statusResult
     }
 

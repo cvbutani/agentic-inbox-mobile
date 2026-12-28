@@ -112,6 +112,30 @@ class MailboxImportViewModelTest {
     }
 
     @Test
+    fun `a stale initial refresh cannot overwrite a newer started import`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repository = FakeImportRepository(
+            statusResult = Result.success(idle),
+            startResult = Result.success(status(ImportJobStatus.RUNNING, total = 16)),
+        )
+        repository.statusGate = gate
+        val viewModel = buildViewModel(repository)
+        assertEquals(1, repository.statusCalls.size, "initial refresh is in flight")
+
+        // The user fills the form and starts an import before the slow refresh comes back.
+        viewModel.probeConnection(repository)
+        viewModel.startImport()
+        assertEquals(ImportJobStatus.RUNNING, viewModel.state.value.status?.status)
+
+        // The older refresh now resolves with the old IDLE status and must be ignored.
+        repository.statusResult = Result.success(idle)
+        gate.complete(Unit)
+
+        assertEquals(ImportJobStatus.RUNNING, viewModel.state.value.status?.status)
+        viewModel.onScreenStopped()
+    }
+
+    @Test
     fun `a failed initial load shows the error and retry loads again`() = runTest {
         val repository = FakeImportRepository(statusResult = Result.failure(RuntimeException("offline")))
         val viewModel = buildViewModel(repository)

@@ -102,6 +102,12 @@ class MailboxImportViewModel(
     private var pollJob: Job? = null
     private var screenActive: Boolean = true
 
+    /**
+     * Bumped whenever a newer status is requested or applied. A refresh or poll response that
+     * started under an older generation is stale and must not overwrite the newer state.
+     */
+    private var statusGeneration: Long = 0
+
     init {
         refreshStatus()
     }
@@ -114,10 +120,14 @@ class MailboxImportViewModel(
     }
 
     private fun refreshStatus() {
+        val generation = ++statusGeneration
         viewModelScope.launch {
             getStatusUseCase(mailboxId)
-                .onSuccess { applyStatus(it) }
+                .onSuccess { status ->
+                    if (generation == statusGeneration) applyStatus(status)
+                }
                 .onFailure { t ->
+                    if (generation != statusGeneration) return@onFailure
                     val text = failureText(t)
                     _state.update { current ->
                         if (current.status == null) {
@@ -177,7 +187,10 @@ class MailboxImportViewModel(
             var lastFingerprint = statusFingerprint(_state.value.status)
             while (isActive) {
                 delay(delayMs)
+                val generation = ++statusGeneration
                 val result = getStatusUseCase(mailboxId)
+                // A newer action or refresh owns the status now; this poll is stale.
+                if (generation != statusGeneration) break
                 val status = result.getOrNull()
                 if (status == null) {
                     delayMs = nextPollDelay(delayMs)
@@ -294,6 +307,7 @@ class MailboxImportViewModel(
             startImportUseCase(mailboxId, connection, folderMap)
                 .onSuccess { status ->
                     _password.value = ""
+                    statusGeneration++
                     _state.update {
                         it.copy(
                             starting = false,
@@ -369,6 +383,7 @@ class MailboxImportViewModel(
         viewModelScope.launch {
             cancelImportUseCase(mailboxId)
                 .onSuccess { status ->
+                    statusGeneration++
                     _state.update {
                         it.copy(cancelling = false, status = status, message = "Import stopped")
                     }
@@ -394,6 +409,7 @@ class MailboxImportViewModel(
             retryFailedUseCase(mailboxId, password)
                 .onSuccess { status ->
                     _retryPassword.value = ""
+                    statusGeneration++
                     _state.update {
                         it.copy(
                             retrying = false,
@@ -418,6 +434,7 @@ class MailboxImportViewModel(
         viewModelScope.launch {
             dismissFailuresUseCase(mailboxId)
                 .onSuccess { status ->
+                    statusGeneration++
                     _state.update { it.copy(dismissing = false, status = status) }
                     syncPolling()
                 }
