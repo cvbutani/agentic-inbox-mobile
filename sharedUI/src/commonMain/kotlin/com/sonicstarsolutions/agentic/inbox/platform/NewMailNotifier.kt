@@ -6,6 +6,10 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailBatch
 interface NewMailNotifier {
     suspend fun notify(batch: NewMailBatch)
     fun clear(mailboxId: String)
+
+    /** Removes the notification for one message only, leaving the mailbox's other notices. */
+    fun dismiss(mailboxId: String, emailId: String)
+
     fun clearAll()
 }
 
@@ -16,3 +20,9 @@ interface NewMailScheduler {
     fun cancel()
 }
 
+/** Sets the app icon's unread badge, respecting the OS's notification/badge permission. */
+interface AppBadge {
+    /** Shows [count] on the icon, or clears the badge when [count] is zero or less. */
+    suspend fun setCount(count: Int)
+    suspend fun clear()
+}

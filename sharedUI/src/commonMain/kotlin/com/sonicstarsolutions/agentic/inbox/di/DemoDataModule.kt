@@ -389,6 +389,17 @@ class DemoEmailRepository : EmailRepository {
     override suspend fun sendEmail(mailboxId: String, request: ComposeEmailRequest): Result<Unit> = Result.success(Unit)
     override suspend fun replyEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit> = Result.success(Unit)
     override suspend fun forwardEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit> = Result.success(Unit)
+    override suspend fun applyLocalAction(
+        mailboxId: String,
+        emailId: String,
+        action: com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction,
+    ) {
+        when (action) {
+            com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction.MARK_READ ->
+                messagesById[emailId]?.let { messagesById[emailId] = it.copy(read = true) }
+            com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction.ARCHIVE -> messagesById.remove(emailId)
+        }
+    }
     override suspend fun clearCache() { /* nothing cached */ }
 }
 

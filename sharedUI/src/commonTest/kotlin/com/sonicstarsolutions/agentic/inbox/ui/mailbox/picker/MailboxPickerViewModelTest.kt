@@ -55,7 +55,7 @@ class MailboxPickerViewModelTest {
         createMailboxUseCase = CreateMailboxUseCase(mailboxRepository),
         getAllowedDomains = GetAllowedDomainsUseCase(mailboxRepository),
         deleteMailboxUseCase = DeleteMailboxUseCase(mailboxRepository),
-        refreshNewMailChecks = RefreshNewMailChecksUseCase(notificationSettings, mailboxRepository, scheduler),
+        refreshNewMailChecks = RefreshNewMailChecksUseCase(notificationSettings, mailboxRepository, scheduler, com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge()),
     )
 
     @Test

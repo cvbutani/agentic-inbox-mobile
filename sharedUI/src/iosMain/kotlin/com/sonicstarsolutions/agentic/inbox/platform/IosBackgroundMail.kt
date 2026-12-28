@@ -2,8 +2,10 @@
 
 package com.sonicstarsolutions.agentic.inbox.platform
 
+import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction
 import com.sonicstarsolutions.agentic.inbox.domain.model.mailTargetFrom
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CheckResult
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.HandleNewMailActionUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RunBackgroundMailCheckUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.nextRunNotBefore
 import com.sonicstarsolutions.agentic.inbox.navigation.NotificationRouter
@@ -25,10 +27,18 @@ import platform.Foundation.NSUserDefaults
 import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.UIKit.UIApplicationDidBecomeActiveNotification
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
+import platform.UserNotifications.UNNotificationAction
+import platform.UserNotifications.UNNotificationCategory
+import platform.UserNotifications.UNNotificationDefaultActionIdentifier
 import platform.UserNotifications.UNNotificationResponse
 import platform.UserNotifications.UNUserNotificationCenter
 import platform.UserNotifications.UNUserNotificationCenterDelegateProtocol
 import platform.darwin.NSObject
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
+
+/** Category identifier attached to message notifications so the system shows action buttons. */
+internal const val MAIL_ACTION_CATEGORY = "mail_action"
 
 /** Must match BGTaskSchedulerPermittedIdentifiers in Info.plist, or registering it crashes. */
 private const val TASK_ID = "com.sonicstarsolutions.agentic.inbox.newmail"
@@ -94,16 +104,30 @@ class IosAppVisibility : AppVisibility {
     }
 }
 
-/** Passes a tapped notification on to the app's navigation. */
-private class MailNotificationDelegate(private val router: NotificationRouter) :
-    NSObject(), UNUserNotificationCenterDelegateProtocol {
+/** Passes a tapped notification to the app's navigation and runs action buttons in the background. */
+private class MailNotificationDelegate(
+    private val router: NotificationRouter,
+    private val handleAction: HandleNewMailActionUseCase,
+    private val scope: CoroutineScope,
+) : NSObject(), UNUserNotificationCenterDelegateProtocol {
 
     override fun userNotificationCenter(
         center: UNUserNotificationCenter,
         didReceiveNotificationResponse: UNNotificationResponse,
         withCompletionHandler: () -> Unit,
     ) {
-        mailTargetFrom(didReceiveNotificationResponse.notification.request.content.userInfo)?.let(router::open)
+        val response = didReceiveNotificationResponse
+        val actionId = response.actionIdentifier
+        val target = mailTargetFrom(response.notification.request.content.userInfo)
+        val action = NewMailAction.fromId(actionId)
+        if (target != null && action != null) {
+            scope.launch {
+                handleAction(action, target)
+                dispatch_async(dispatch_get_main_queue()) { withCompletionHandler() }
+            }
+            return
+        }
+        if (actionId == UNNotificationDefaultActionIdentifier) target?.let(router::open)
         withCompletionHandler()
     }
 }
@@ -111,16 +135,29 @@ private class MailNotificationDelegate(private val router: NotificationRouter) :
 // The notification center holds its delegate weakly.
 private var notificationDelegate: UNUserNotificationCenterDelegateProtocol? = null
 
+private fun registerMailCategories() {
+    val archive = UNNotificationAction.actionWithIdentifier(NewMailAction.ARCHIVE.id, "Archive", 0uL)
+    val markRead = UNNotificationAction.actionWithIdentifier(NewMailAction.MARK_READ.id, "Mark as read", 0uL)
+    val category = UNNotificationCategory.categoryWithIdentifier(
+        identifier = MAIL_ACTION_CATEGORY,
+        actions = listOf(archive, markRead),
+        intentIdentifiers = emptyList<String>(),
+        options = 0uL,
+    )
+    UNUserNotificationCenter.currentNotificationCenter().setNotificationCategories(setOf(category))
+}
+
 /** Must run before the app finishes launching, as both registrations require. Call once. */
 fun setUpBackgroundMail() {
     val koin = KoinPlatform.getKoin()
     koin.get<IosAppVisibility>().observe()
+    registerMailCategories()
 
-    notificationDelegate = MailNotificationDelegate(koin.get()).also {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    notificationDelegate = MailNotificationDelegate(koin.get(), koin.get<HandleNewMailActionUseCase>(), scope).also {
         UNUserNotificationCenter.currentNotificationCenter().delegate = it
     }
 
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     BGTaskScheduler.sharedScheduler.registerForTaskWithIdentifier(TASK_ID, usingQueue = null) { task ->
         if (task != null) runCheck(task, scope)
     }

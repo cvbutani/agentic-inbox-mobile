@@ -379,6 +379,16 @@ class FakeEmailRepository(
         return forwardResult
     }
 
+    val localActionCalls = mutableListOf<Triple<String, String, com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction>>()
+
+    override suspend fun applyLocalAction(
+        mailboxId: String,
+        emailId: String,
+        action: com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction,
+    ) {
+        localActionCalls += Triple(mailboxId, emailId, action)
+    }
+
     var clearCacheCalled: Boolean = false
 
     override suspend fun clearCache() {

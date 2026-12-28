@@ -148,6 +148,9 @@ fun AppSettingsScreen(
                     onEnabledChanged = notificationsViewModel::onEnabledChanged,
                     onIntervalChosen = notificationsViewModel::onDefaultIntervalChosen,
                     onOpenSystemSettings = notificationsViewModel::onOpenSystemSettings,
+                    onQuietHoursEnabledChanged = notificationsViewModel::onQuietHoursEnabledChanged,
+                    onQuietHoursStartChanged = notificationsViewModel::onQuietHoursStartChanged,
+                    onQuietHoursEndChanged = notificationsViewModel::onQuietHoursEndChanged,
                 )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))

@@ -2,6 +2,7 @@ package com.sonicstarsolutions.agentic.inbox.domain.usecase
 
 import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.domain.model.Credentials
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailNotifier
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailScheduler
 import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNewMailStateStorage
@@ -25,12 +26,13 @@ class SignOutUseCaseTest {
 
     private val scheduler = FakeNewMailScheduler()
     private val notifier = FakeNewMailNotifier()
+    private val badge = FakeAppBadge()
     private val newMailState = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
 
     private val signOut = SignOutUseCase(
         clearCredentials = ClearCredentialsUseCase(credentialsRepository),
         clearLocalCache = ClearLocalCacheUseCase(mailboxRepository, folderRepository, emailRepository),
-        stopNewMailChecks = StopNewMailChecksUseCase(scheduler, newMailState, notifier),
+        stopNewMailChecks = StopNewMailChecksUseCase(scheduler, newMailState, notifier, badge),
     )
 
     @Test

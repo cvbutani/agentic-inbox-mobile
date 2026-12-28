@@ -10,6 +10,7 @@ import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.sonicstarsolutions.agentic.inbox.domain.model.MailTarget
+import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction
 import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailBatch
 import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailNotice
 
@@ -31,6 +32,7 @@ class AndroidNewMailNotifier(
         manager.createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_DEFAULT)
                 .setName("New mail")
+                .setShowBadge(true)
                 .build(),
         )
         batch.notices().forEach { notice ->
@@ -46,10 +48,26 @@ class AndroidNewMailNotifier(
             .forEach { system.cancel(it.tag, it.id) }
     }
 
+    override fun dismiss(mailboxId: String, emailId: String) {
+        val system = context.getSystemService(NotificationManager::class.java)
+        val id = emailId.hashCode()
+        system.cancel(mailboxId, id)
+        val remaining = system.activeNotifications.count {
+            it.tag == mailboxId && it.id != SUMMARY_ID && it.id != id
+        }
+        if (remaining == 0) system.cancel(mailboxId, SUMMARY_ID)
+    }
+
     override fun clearAll() = manager.cancelAll()
 
     private fun build(batch: NewMailBatch, notice: NewMailNotice, isSummary: Boolean): Notification {
-        val target = MailTarget(batch.mailboxId, batch.mailboxName, notice.emailId, notice.threadId)
+        val target = MailTarget(
+            mailboxId = batch.mailboxId,
+            mailboxName = batch.mailboxName,
+            emailId = notice.emailId,
+            threadId = notice.threadId,
+            isConversation = notice.isConversation,
+        )
         val tap = PendingIntent.getActivity(
             context,
             (batch.mailboxId + notice.emailId.orEmpty()).hashCode(),
@@ -61,7 +79,7 @@ class AndroidNewMailNotifier(
             .setSmallIcon(smallIcon)
             .setContentTitle("New mail")
             .build()
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(smallIcon)
             .setContentTitle(notice.title)
             .setContentText(notice.text)
@@ -81,7 +99,27 @@ class AndroidNewMailNotifier(
                     NotificationCompat.GROUP_ALERT_ALL
                 },
             )
-            .build()
+        if (batch.silent) {
+            builder.setSilent(true).setPriority(NotificationCompat.PRIORITY_LOW)
+        }
+        // Actions only make sense for a concrete message, not the summary.
+        if (!isSummary && notice.emailId != null) {
+            builder.addAction(
+                NotificationCompat.Action(
+                    android.R.drawable.ic_menu_save,
+                    "Archive",
+                    mailActionPendingIntent(context, target, NewMailAction.ARCHIVE),
+                ),
+            )
+            builder.addAction(
+                NotificationCompat.Action(
+                    android.R.drawable.ic_menu_view,
+                    "Mark as read",
+                    mailActionPendingIntent(context, target, NewMailAction.MARK_READ),
+                ),
+            )
+        }
+        return builder.build()
     }
 
     private companion object {

@@ -6,6 +6,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailBatch
 import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailState
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NotificationSettingsRepository
+import com.sonicstarsolutions.agentic.inbox.platform.AppBadge
 import com.sonicstarsolutions.agentic.inbox.platform.NewMailNotifier
 import com.sonicstarsolutions.agentic.inbox.platform.NewMailScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,11 +55,21 @@ class FakeNotificationSettingsRepository(
     override suspend fun setMailboxEnabled(mailboxId: String, enabled: Boolean) = Unit
     override suspend fun setMailboxInterval(mailboxId: String, minutes: Int?) = Unit
     override suspend fun forgetMailbox(mailboxId: String) = Unit
+    override suspend fun setQuietHoursEnabled(enabled: Boolean) {
+        value = value.copy(quietHours = value.quietHours.copy(enabled = enabled).normalized())
+    }
+    override suspend fun setQuietHoursStart(minuteOfDay: Int) {
+        value = value.copy(quietHours = value.quietHours.copy(startMinute = minuteOfDay).normalized())
+    }
+    override suspend fun setQuietHoursEnd(minuteOfDay: Int) {
+        value = value.copy(quietHours = value.quietHours.copy(endMinute = minuteOfDay).normalized())
+    }
 }
 
 class FakeNewMailNotifier : NewMailNotifier {
     val batches = mutableListOf<NewMailBatch>()
     val clearedMailboxes = mutableListOf<String>()
+    val dismissed = mutableListOf<Pair<String, String>>()
     var clearAllCalls = 0
 
     /** When set, [notify] throws it — for the "notification could not be shown" path. */
@@ -71,6 +82,10 @@ class FakeNewMailNotifier : NewMailNotifier {
 
     override fun clear(mailboxId: String) {
         clearedMailboxes += mailboxId
+    }
+
+    override fun dismiss(mailboxId: String, emailId: String) {
+        dismissed += mailboxId to emailId
     }
 
     override fun clearAll() {
@@ -88,5 +103,20 @@ class FakeNewMailScheduler : NewMailScheduler {
 
     override fun cancel() {
         calls += "cancel()"
+    }
+}
+
+/** Records what the icon badge was last set to. */
+class FakeAppBadge : AppBadge {
+    /** Every setCount in order; clear() records a 0. */
+    val calls = mutableListOf<Int>()
+    val count: Int? get() = calls.lastOrNull()
+
+    override suspend fun setCount(count: Int) {
+        calls += count
+    }
+
+    override suspend fun clear() {
+        calls += 0
     }
 }

@@ -2,7 +2,9 @@ package com.sonicstarsolutions.agentic.inbox.di
 
 import android.content.Context
 import androidx.annotation.DrawableRes
+import com.sonicstarsolutions.agentic.inbox.platform.AndroidAppBadge
 import com.sonicstarsolutions.agentic.inbox.platform.AndroidNewMailNotifier
+import com.sonicstarsolutions.agentic.inbox.platform.AppBadge
 import com.sonicstarsolutions.agentic.inbox.platform.AppVisibility
 import com.sonicstarsolutions.agentic.inbox.platform.ForegroundTracker
 import com.sonicstarsolutions.agentic.inbox.platform.WorkManagerNewMailScheduler
@@ -27,6 +29,7 @@ import org.koin.dsl.module
 
 fun platformModule(context: Context, @DrawableRes notificationIcon: Int) = module {
     single<NewMailNotifier> { AndroidNewMailNotifier(context.applicationContext, notificationIcon) }
+    single<AppBadge> { AndroidAppBadge(context.applicationContext, notificationIcon) }
     single<NewMailScheduler> { WorkManagerNewMailScheduler(context.applicationContext) }
     single { ForegroundTracker() }
     single<AppVisibility> { get<ForegroundTracker>() }

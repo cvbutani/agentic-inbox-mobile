@@ -13,6 +13,7 @@ import com.sonicstarsolutions.agentic.inbox.testutil.FakeCredentialsRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeFolderRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailNotifier
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailScheduler
 import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNewMailStateStorage
@@ -66,6 +67,7 @@ class AppSettingsViewModelTest {
                 FakeNewMailScheduler(),
                 NewMailStateRepositoryImpl(InMemoryNewMailStateStorage()),
                 FakeNewMailNotifier(),
+                FakeAppBadge(),
             ),
         ),
         appInfo = appInfo,

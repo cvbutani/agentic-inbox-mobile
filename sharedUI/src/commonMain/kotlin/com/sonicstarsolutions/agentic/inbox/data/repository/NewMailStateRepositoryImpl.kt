@@ -27,8 +27,42 @@ class NewMailStateRepositoryImpl(private val storage: NewMailStateStorage) : New
     override suspend fun recordCheck(mailboxId: String, at: Long) =
         change { it.copy(lastCheckedAt = it.lastCheckedAt + (mailboxId to at)) }
 
+    override suspend fun unreadCounts(): Map<String, Int> = storage.read().unreadCounts
+
+    override suspend fun setUnreadCount(mailboxId: String, count: Int) = change { state ->
+        val clamped = count.coerceAtLeast(0)
+        if (state.unreadCounts[mailboxId] == clamped) {
+            state
+        } else {
+            state.copy(unreadCounts = state.unreadCounts + (mailboxId to clamped))
+        }
+    }
+
+    override suspend fun adjustUnreadCount(mailboxId: String, delta: Int) = change { state ->
+        val current = state.unreadCounts[mailboxId] ?: 0
+        val updated = (current + delta).coerceAtLeast(0)
+        if (updated == current && mailboxId in state.unreadCounts) {
+            state
+        } else {
+            state.copy(unreadCounts = state.unreadCounts + (mailboxId to updated))
+        }
+    }
+
+    override suspend fun authFailureCount(): Int = storage.read().authFailures
+
+    override suspend fun recordAuthFailure() =
+        change { it.copy(authFailures = it.authFailures + 1) }
+
+    override suspend fun resetAuthFailures() = change { state ->
+        if (state.authFailures == 0) state else state.copy(authFailures = 0)
+    }
+
     override suspend fun forget(mailboxId: String) = change {
-        it.copy(watermarks = it.watermarks - mailboxId, lastCheckedAt = it.lastCheckedAt - mailboxId)
+        it.copy(
+            watermarks = it.watermarks - mailboxId,
+            lastCheckedAt = it.lastCheckedAt - mailboxId,
+            unreadCounts = it.unreadCounts - mailboxId,
+        )
     }
 
     override suspend fun clear() = change { NewMailState() }

@@ -6,6 +6,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.MailboxNotificationOver
 import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailBatch
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailNotifier
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailScheduler
@@ -26,9 +27,10 @@ class NewMailSchedulingTest {
     )
     private val scheduler = FakeNewMailScheduler()
     private val notifier = FakeNewMailNotifier()
+    private val badge = FakeAppBadge()
     private val state = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
 
-    private val refresh get() = RefreshNewMailChecksUseCase(settings, mailboxes, scheduler)
+    private val refresh get() = RefreshNewMailChecksUseCase(settings, mailboxes, scheduler, badge)
 
     @Test
     fun `cancels the schedule while notifications are off`() = runTest {
@@ -91,12 +93,22 @@ class NewMailSchedulingTest {
         state.advanceWatermark("a", 1_000)
         state.recordCheck("a", at = 5)
 
-        StopNewMailChecksUseCase(scheduler, state, notifier)()
+        StopNewMailChecksUseCase(scheduler, state, notifier, badge)()
 
         assertEquals(listOf("cancel()"), scheduler.calls)
         assertNull(state.watermark("a"))
         assertNull(state.lastCheckedAt("a"))
         assertEquals(1, notifier.clearAllCalls)
+        assertEquals(listOf(0), badge.calls)
+    }
+
+    @Test
+    fun `turning notifications off clears the icon badge`() = runTest {
+        settings.value = NotificationSettings(enabled = false)
+
+        refresh()
+
+        assertEquals(listOf(0), badge.calls)
     }
 
     @Test

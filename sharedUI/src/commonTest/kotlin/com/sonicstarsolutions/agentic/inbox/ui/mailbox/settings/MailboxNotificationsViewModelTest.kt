@@ -46,7 +46,7 @@ class MailboxNotificationsViewModelTest {
         val repository = NotificationSettingsRepositoryImpl(storage, CoroutineScope(UnconfinedTestDispatcher()))
         return MailboxNotificationsViewModel(
             repository = repository,
-            refreshChecks = RefreshNewMailChecksUseCase(repository, mailboxes, scheduler),
+            refreshChecks = RefreshNewMailChecksUseCase(repository, mailboxes, scheduler, com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge()),
             mailboxId = mailboxId,
         )
     }

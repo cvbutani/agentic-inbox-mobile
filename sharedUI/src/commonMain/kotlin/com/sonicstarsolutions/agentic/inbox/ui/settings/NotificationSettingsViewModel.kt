@@ -2,7 +2,10 @@ package com.sonicstarsolutions.agentic.inbox.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailState
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationIntervals
+import com.sonicstarsolutions.agentic.inbox.domain.model.QuietHours
+import com.sonicstarsolutions.agentic.inbox.domain.repository.NewMailStateRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NotificationSettingsRepository
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshNewMailChecksUseCase
 import com.sonicstarsolutions.agentic.inbox.platform.AppInfo
@@ -20,6 +23,11 @@ data class NotificationsUiState(
     /** The user wants notifications but the system won't show them. */
     val blockedBySystem: Boolean = false,
     val timingNote: String? = null,
+    val quietHoursEnabled: Boolean = false,
+    val quietHoursStartMinute: Int = QuietHours.DEFAULT_START_MINUTE,
+    val quietHoursEndMinute: Int = QuietHours.DEFAULT_END_MINUTE,
+    /** Background checks keep failing to authenticate; shown as a quiet notice. */
+    val signInProblem: Boolean = false,
 )
 
 /** The app-wide notification switch and default interval. Device preferences: each change applies
@@ -28,6 +36,7 @@ class NotificationSettingsViewModel(
     private val repository: NotificationSettingsRepository,
     private val permission: NotificationPermission,
     private val refreshChecks: RefreshNewMailChecksUseCase,
+    private val newMailState: NewMailStateRepository,
     appInfo: AppInfo,
 ) : ViewModel() {
 
@@ -40,10 +49,17 @@ class NotificationSettingsViewModel(
         viewModelScope.launch {
             repository.settings.collect { settings ->
                 _state.update {
-                    it.copy(enabled = settings.enabled, defaultIntervalMinutes = settings.defaultIntervalMinutes)
+                    it.copy(
+                        enabled = settings.enabled,
+                        defaultIntervalMinutes = settings.defaultIntervalMinutes,
+                        quietHoursEnabled = settings.quietHours.enabled,
+                        quietHoursStartMinute = settings.quietHours.startMinute,
+                        quietHoursEndMinute = settings.quietHours.endMinute,
+                    )
                 }
             }
         }
+        refreshSignInProblem()
     }
 
     fun onEnabledChanged(wanted: Boolean) {
@@ -67,16 +83,36 @@ class NotificationSettingsViewModel(
         }
     }
 
+    fun onQuietHoursEnabledChanged(enabled: Boolean) {
+        viewModelScope.launch { repository.setQuietHoursEnabled(enabled) }
+    }
+
+    fun onQuietHoursStartChanged(minuteOfDay: Int) {
+        viewModelScope.launch { repository.setQuietHoursStart(minuteOfDay) }
+    }
+
+    fun onQuietHoursEndChanged(minuteOfDay: Int) {
+        viewModelScope.launch { repository.setQuietHoursEnd(minuteOfDay) }
+    }
+
     /** The permission can change in system settings while the app is in the background. */
     fun onScreenShown() {
         viewModelScope.launch {
             val granted = permission.isGranted()
             val wanted = repository.current().enabled
             _state.update { it.copy(blockedBySystem = !granted && (wanted || it.blockedBySystem)) }
+            refreshSignInProblem()
         }
     }
 
     fun onOpenSystemSettings() = permission.openSystemSettings()
+
+    private fun refreshSignInProblem() {
+        viewModelScope.launch {
+            val failures = newMailState.authFailureCount()
+            _state.update { it.copy(signInProblem = failures >= NewMailState.AUTH_FAILURE_NOTICE_THRESHOLD) }
+        }
+    }
 }
 
 /** "15 minutes", "1 hour", "2 hours". */

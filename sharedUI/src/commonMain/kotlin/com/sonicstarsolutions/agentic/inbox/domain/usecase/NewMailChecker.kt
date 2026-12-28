@@ -1,5 +1,6 @@
 package com.sonicstarsolutions.agentic.inbox.domain.usecase
 
+import com.sonicstarsolutions.agentic.inbox.data.network.isAuthenticationFailure
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailBatch
@@ -14,6 +15,7 @@ import com.sonicstarsolutions.agentic.inbox.platform.NewMailNotifier
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
 
 sealed interface CheckResult {
     /** Nothing was notified by design: notifications are off, or the app is on screen. */
@@ -35,32 +37,50 @@ class NewMailChecker(
     private val emails: EmailRepository,
     private val state: NewMailStateRepository,
     private val notifier: NewMailNotifier,
+    private val refreshBadge: RefreshAppBadgeUseCase,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     /** On screen, the live updates already show new mail. */
     private val isAppInForeground: () -> Boolean = { false },
+    private val timeZone: () -> TimeZone = { TimeZone.currentSystemDefault() },
 ) {
     suspend fun check(): CheckResult {
         // On screen, nothing is notified; the run only takes baselines that are still missing.
         val onScreen = isAppInForeground()
         val config = settings.current()
         if (!config.enabled) return CheckResult.Skipped
-        val all = mailboxes.getMailboxes().getOrElse { return CheckResult.Failed }
+        val all = mailboxes.getMailboxes().getOrElse { error ->
+            if (!onScreen && error.isAuthenticationFailure()) state.recordAuthFailure()
+            return CheckResult.Failed
+        }
 
         val startedAt = now()
+        val silent = config.quietHours.isActiveAt(startedAt, timeZone())
         var checked = 0
         var notified = 0
         var failed = 0
+        var sawAuthFailure = false
         for (mailbox in all) {
             if (!config.isEnabledFor(mailbox.id)) continue
             val wanted = if (onScreen) state.watermark(mailbox.id) == null else isDue(mailbox.id, config, startedAt)
             if (!wanted) continue
-            val count = checkMailbox(mailbox, startedAt)
-            if (count == null) {
-                failed++
-            } else {
-                checked++
-                notified += count
+            when (val outcome = checkMailbox(mailbox, startedAt, silent)) {
+                is MailboxCheck.Failed -> {
+                    failed++
+                    if (outcome.error?.isAuthenticationFailure() == true) sawAuthFailure = true
+                }
+                is MailboxCheck.Checked -> {
+                    checked++
+                    notified += outcome.notified
+                }
             }
+        }
+        if (!onScreen) {
+            if (sawAuthFailure) {
+                state.recordAuthFailure()
+            } else if (checked > 0) {
+                state.resetAuthFailures()
+            }
+            refreshBadge()
         }
         return if (onScreen) CheckResult.Skipped else CheckResult.Done(checked, notified, failed)
     }
@@ -70,11 +90,16 @@ class NewMailChecker(
         return at - last >= config.intervalFor(mailboxId) * MILLIS_PER_MINUTE - DUE_SLACK_MILLIS
     }
 
-    /** How many messages were notified, or null if the mailbox could not be checked. */
-    private suspend fun checkMailbox(mailbox: Mailbox, at: Long): Int? {
+    private sealed interface MailboxCheck {
+        data class Checked(val notified: Int) : MailboxCheck
+        data class Failed(val error: Throwable?) : MailboxCheck
+    }
+
+    /** How many messages were notified, or why the mailbox could not be checked. */
+    private suspend fun checkMailbox(mailbox: Mailbox, at: Long, silent: Boolean): MailboxCheck {
         val mailboxId = mailbox.id
         val page = emails.getEmails(mailboxId, SystemFolders.INBOX, page = 1, limit = CHECK_LIMIT)
-            .getOrElse { return null }
+            .getOrElse { return MailboxCheck.Failed(it) }
         val watermark = state.watermark(mailboxId)
         // No watermark means this is the baseline run: existing mail is not news.
         val fresh = if (watermark == null) {
@@ -86,17 +111,18 @@ class NewMailChecker(
         }
         if (fresh.isNotEmpty()) {
             try {
-                notifier.notify(NewMailBatch(mailboxId, mailbox.email, fresh, mailbox.displayName))
+                notifier.notify(NewMailBatch(mailboxId, mailbox.email, fresh, mailbox.displayName, silent))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // Leave the watermark where it is so the next run tries again.
-                return null
+                return MailboxCheck.Failed(e)
             }
         }
+        state.setUnreadCount(mailboxId, page.emails.count { it.isUnread() })
         state.advanceWatermark(mailboxId, page.emails.mapNotNull { it.receivedAtMillis() }.maxOrNull() ?: 0)
         state.recordCheck(mailboxId, at)
-        return fresh.size
+        return MailboxCheck.Checked(fresh.size)
     }
 
     private companion object {

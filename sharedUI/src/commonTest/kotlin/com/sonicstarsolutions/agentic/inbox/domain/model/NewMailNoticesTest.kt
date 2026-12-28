@@ -57,4 +57,14 @@ class NewMailNoticesTest {
         assertEquals("a@example.dev", summary.text)
         assertEquals(null, summary.emailId)
     }
+
+    @Test
+    fun `a conversation notice remembers that actions apply to the whole thread`() {
+        val single = batch(mail("1")).notices().single()
+        val conversation = batch(mail("2").copy(threadCount = 3)).notices().single()
+
+        assertEquals(false, single.isConversation)
+        assertEquals(true, conversation.isConversation)
+        assertEquals("t-2", conversation.threadId)
+    }
 }

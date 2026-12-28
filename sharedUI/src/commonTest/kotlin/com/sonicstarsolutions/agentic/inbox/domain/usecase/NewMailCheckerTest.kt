@@ -1,19 +1,24 @@
 package com.sonicstarsolutions.agentic.inbox.domain.usecase
 
+import com.sonicstarsolutions.agentic.inbox.data.network.ApiException
 import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailPage
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.MailboxNotificationOverride
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
+import com.sonicstarsolutions.agentic.inbox.domain.model.QuietHours
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailNotifier
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNotificationSettingsRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNewMailStateStorage
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.TimeZone
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class NewMailCheckerTest {
@@ -33,6 +38,7 @@ class NewMailCheckerTest {
     )
     private val state = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
     private val notifier = FakeNewMailNotifier()
+    private val badge = FakeAppBadge()
     private var now = t0
     private var foreground = false
 
@@ -43,8 +49,10 @@ class NewMailCheckerTest {
             emails = emails,
             state = state,
             notifier = notifier,
+            refreshBadge = RefreshAppBadgeUseCase(settings, state, badge),
             now = { now },
             isAppInForeground = { foreground },
+            timeZone = { TimeZone.UTC },
         )
 
     private fun mailbox(id: String) = Mailbox(id = id, email = "$id@example.dev", name = id)
@@ -304,5 +312,101 @@ class NewMailCheckerTest {
         checker.check()
 
         assertEquals(setOf("a", "b"), notifier.batches.map { it.mailboxId }.toSet())
+    }
+
+    @Test
+    fun `a check updates the icon badge to the total unread count of enabled mailboxes`() = runTest {
+        setInbox("a", mail("a0", 0))
+        setInbox("b", mail("b0", 0, mailboxId = "b"))
+
+        checker.check()
+
+        assertEquals(2, badge.count)
+
+        now += 31 * minute
+        setInbox("a", mail("a1", 5), mail("a0", 0))
+        setInbox("b", mail("b0", 0, mailboxId = "b"))
+        checker.check()
+
+        assertEquals(3, badge.count)
+    }
+
+    @Test
+    fun `the badge ignores mailboxes the user turned off`() = runTest {
+        settings.value = NotificationSettings(
+            enabled = true,
+            mailboxes = mapOf("b" to MailboxNotificationOverride(enabled = false)),
+        )
+        state.setUnreadCount("a", 0)
+        state.setUnreadCount("b", 7)
+        setInbox("a", mail("a0", 0))
+
+        checker.check()
+
+        assertEquals(1, badge.count)
+    }
+
+    @Test
+    fun `mail arriving during quiet hours is delivered silently and still advances the watermark`() = runTest {
+        settings.value = NotificationSettings(
+            enabled = true,
+            quietHours = QuietHours(enabled = true, startMinute = 7 * 60, endMinute = 9 * 60),
+        )
+        setInbox("a", mail("old", 0))
+        checker.check()
+
+        now += 31 * minute
+        setInbox("a", mail("new", 10), mail("old", 0))
+        val result = checker.check()
+
+        val batch = notifier.batches.single()
+        assertTrue(batch.silent)
+        assertEquals(listOf("new"), batch.messages.map { it.id })
+        assertEquals(t0 + 10 * minute, state.watermark("a"))
+        assertEquals(CheckResult.Done(checked = 2, notified = 1, failed = 0), result)
+        assertEquals(2, badge.count)
+    }
+
+    @Test
+    fun `mail outside quiet hours alerts normally`() = runTest {
+        settings.value = NotificationSettings(
+            enabled = true,
+            quietHours = QuietHours(enabled = true, startMinute = 22 * 60, endMinute = 7 * 60),
+        )
+        setInbox("a", mail("old", 0))
+        checker.check()
+
+        now += 31 * minute
+        setInbox("a", mail("new", 10), mail("old", 0))
+        checker.check()
+
+        assertFalse(notifier.batches.single().silent)
+    }
+
+    @Test
+    fun `repeated authentication failures are counted and a successful check resets them`() = runTest {
+        inboxes["a"] = Result.failure(ApiException(403, "denied"))
+
+        checker.check()
+        assertEquals(1, state.authFailureCount())
+
+        checker.check()
+        assertEquals(2, state.authFailureCount())
+
+        setInbox("a", mail("old", 0))
+        emails.calls.clear()
+        now += 31 * minute
+        checker.check()
+
+        assertEquals(0, state.authFailureCount())
+    }
+
+    @Test
+    fun `a non-authentication failure does not count as an authentication failure`() = runTest {
+        inboxes["a"] = Result.failure(RuntimeException("offline"))
+
+        checker.check()
+
+        assertEquals(0, state.authFailureCount())
     }
 }

@@ -40,6 +40,15 @@ class NotificationSettingsRepositoryImpl(
 
     override suspend fun forgetMailbox(mailboxId: String) = change { it.copy(mailboxes = it.mailboxes - mailboxId) }
 
+    override suspend fun setQuietHoursEnabled(enabled: Boolean) =
+        change { it.copy(quietHours = it.quietHours.copy(enabled = enabled).normalized()) }
+
+    override suspend fun setQuietHoursStart(minuteOfDay: Int) =
+        change { it.copy(quietHours = it.quietHours.copy(startMinute = minuteOfDay).normalized()) }
+
+    override suspend fun setQuietHoursEnd(minuteOfDay: Int) =
+        change { it.copy(quietHours = it.quietHours.copy(endMinute = minuteOfDay).normalized()) }
+
     private suspend fun changeMailbox(
         mailboxId: String,
         transform: (MailboxNotificationOverride) -> MailboxNotificationOverride,

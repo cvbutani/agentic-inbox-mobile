@@ -72,4 +72,31 @@ class NewMailStateRepositoryImplTest {
         repository.clear()
         assertNull(repository.watermark("b"))
     }
+
+    @Test
+    fun `unread counts are kept per mailbox and a nudge never goes below zero`() = runTest {
+        repository.setUnreadCount("a", 3)
+        repository.setUnreadCount("b", 2)
+        repository.adjustUnreadCount("a", -1)
+        repository.adjustUnreadCount("b", -9)
+
+        assertEquals(mapOf("a" to 2, "b" to 0), repository.unreadCounts())
+
+        repository.forget("a")
+        assertEquals(mapOf("b" to 0), repository.unreadCounts())
+    }
+
+    @Test
+    fun `authentication failures accumulate and reset`() = runTest {
+        repository.recordAuthFailure()
+        repository.recordAuthFailure()
+        assertEquals(2, repository.authFailureCount())
+
+        repository.resetAuthFailures()
+        assertEquals(0, repository.authFailureCount())
+
+        repository.recordAuthFailure()
+        repository.clear()
+        assertEquals(0, repository.authFailureCount())
+    }
 }

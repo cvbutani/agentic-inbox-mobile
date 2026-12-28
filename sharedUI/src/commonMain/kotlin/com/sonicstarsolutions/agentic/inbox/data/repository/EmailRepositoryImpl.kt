@@ -3,6 +3,7 @@ package com.sonicstarsolutions.agentic.inbox.data.repository
 import com.sonicstarsolutions.agentic.inbox.data.local.EmailDao
 import com.sonicstarsolutions.agentic.inbox.data.local.EmailEntity
 import com.sonicstarsolutions.agentic.inbox.data.network.AgenticInboxApi
+import com.sonicstarsolutions.agentic.inbox.data.network.isAuthenticationFailure
 import com.sonicstarsolutions.agentic.inbox.data.network.safeApiCall
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.BulkRequestDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.EmailMetadataDto
@@ -18,6 +19,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailPage
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
 import com.sonicstarsolutions.agentic.inbox.domain.model.Label
+import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlin.io.encoding.Base64
@@ -50,6 +52,9 @@ class EmailRepositoryImpl(
             emailDao.upsertAll(result.emails.map { it.toEntity(mailboxId, folder) })
         }
         if (networkResult.isSuccess) return networkResult
+        // Rejected credentials are not "offline": let the caller see the failure so background
+        // checks can surface it instead of quietly re-reading the cache forever.
+        if (networkResult.exceptionOrNull()?.isAuthenticationFailure() == true) return networkResult
 
         val cached = emailDao.getForFolder(mailboxId, folder).map { it.toDomain() }
         return if (cached.isNotEmpty()) Result.success(EmailPage(cached, cached.size)) else networkResult
@@ -181,6 +186,13 @@ class EmailRepositoryImpl(
 
     override suspend fun forwardEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit> =
         safeApiCall { api.forwardEmail(mailboxId, emailId, request.toDto()) }.map {}
+
+    override suspend fun applyLocalAction(mailboxId: String, emailId: String, action: NewMailAction) {
+        when (action) {
+            NewMailAction.MARK_READ -> emailDao.markRead(mailboxId, emailId)
+            NewMailAction.ARCHIVE -> emailDao.deleteById(mailboxId, emailId)
+        }
+    }
 
     override suspend fun clearCache() = emailDao.deleteAll()
 }
