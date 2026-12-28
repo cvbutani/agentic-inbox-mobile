@@ -43,7 +43,11 @@ class NewMailCheckerTest {
             val unread = (inboxes[mailboxId]?.getOrNull().orEmpty()).count { it.isUnread() }
             Result.success(
                 SystemFolders.defaults.map { folder ->
-                    if (folder.id == SystemFolders.INBOX) folder.copy(unreadCount = unread) else folder
+                    if (folder.id == SystemFolders.INBOX) {
+                        folder.copy(unreadCount = unread, unreadCountKnown = true)
+                    } else {
+                        folder
+                    }
                 },
             )
         }
@@ -351,7 +355,7 @@ class NewMailCheckerTest {
             Result.success(
                 SystemFolders.defaults.map { folder ->
                     val unread = if (folder.id == SystemFolders.INBOX && mailboxId == "a") 120 else 0
-                    folder.copy(unreadCount = unread)
+                    folder.copy(unreadCount = unread, unreadCountKnown = true)
                 },
             )
         }
@@ -359,6 +363,17 @@ class NewMailCheckerTest {
         checker.check()
 
         assertEquals(120, badge.count)
+    }
+
+    @Test
+    fun `an omitted inbox folder falls back to the page count instead of clearing the badge`() = runTest {
+        setInbox("a", mail("a0", 0), mail("a1", 5))
+        // Defaults are synthesized when the server omits the folder: count unknown, not zero.
+        folders.handler = { Result.success(SystemFolders.defaults) }
+
+        checker.check()
+
+        assertEquals(2, badge.count)
     }
 
     @Test

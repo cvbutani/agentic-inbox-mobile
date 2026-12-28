@@ -5,6 +5,9 @@ data class Folder(
     val name: String,
     val unreadCount: Int = 0,
     val isSystem: Boolean = false,
+    /** False for a synthesized default or cached row whose unread count did not come from the
+     * server in this response, so callers never mistake an omitted count for a real zero. */
+    val unreadCountKnown: Boolean = true,
 )
 
 /**
@@ -21,12 +24,12 @@ object SystemFolders {
     const val TRASH = "trash"
 
     val defaults: List<Folder> = listOf(
-        Folder(id = INBOX, name = "Inbox", isSystem = true),
-        Folder(id = DRAFT, name = "Drafts", isSystem = true),
-        Folder(id = SENT, name = "Sent", isSystem = true),
-        Folder(id = ARCHIVE, name = "Archive", isSystem = true),
-        Folder(id = SPAM, name = "Junk", isSystem = true),
-        Folder(id = TRASH, name = "Trash", isSystem = true),
+        Folder(id = INBOX, name = "Inbox", isSystem = true, unreadCountKnown = false),
+        Folder(id = DRAFT, name = "Drafts", isSystem = true, unreadCountKnown = false),
+        Folder(id = SENT, name = "Sent", isSystem = true, unreadCountKnown = false),
+        Folder(id = ARCHIVE, name = "Archive", isSystem = true, unreadCountKnown = false),
+        Folder(id = SPAM, name = "Junk", isSystem = true, unreadCountKnown = false),
+        Folder(id = TRASH, name = "Trash", isSystem = true, unreadCountKnown = false),
     )
 
     val ids: Set<String> = defaults.map { it.id }.toSet()

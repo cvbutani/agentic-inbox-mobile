@@ -122,9 +122,10 @@ class NewMailChecker(
             }
         }
         // The server's folder unread count is authoritative; the fetched page may be capped at
-        // CHECK_LIMIT rows. Fall back to the rows we have only when folders can't be read.
+        // CHECK_LIMIT rows. An omitted folder is synthesized as unknown, not a real zero, so it
+        // falls back to the rows we have instead of clearing the badge.
         val unreadCount = folders.getFolders(mailboxId).getOrNull()
-            ?.firstOrNull { it.id == SystemFolders.INBOX }
+            ?.firstOrNull { it.id == SystemFolders.INBOX && it.unreadCountKnown }
             ?.unreadCount
             ?: page.emails.count { it.isUnread() }
         state.setUnreadCount(mailboxId, unreadCount)

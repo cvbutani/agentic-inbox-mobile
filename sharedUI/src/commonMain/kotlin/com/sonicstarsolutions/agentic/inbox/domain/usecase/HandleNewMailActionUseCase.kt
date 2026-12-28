@@ -5,6 +5,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.MailTarget
 import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction
 import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
+import com.sonicstarsolutions.agentic.inbox.domain.repository.FolderRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NewMailStateRepository
 import com.sonicstarsolutions.agentic.inbox.platform.NewMailNotifier
 
@@ -19,6 +20,7 @@ class HandleNewMailActionUseCase(
     private val bulkUpdateEmails: BulkUpdateEmailsUseCase,
     private val moveEmail: MoveEmailUseCase,
     private val emails: EmailRepository,
+    private val folders: FolderRepository,
     private val state: NewMailStateRepository,
     private val notifier: NewMailNotifier,
     private val refreshBadge: RefreshAppBadgeUseCase,
@@ -37,7 +39,17 @@ class HandleNewMailActionUseCase(
         result.onSuccess {
             emails.applyLocalAction(target.mailboxId, emailId, action)
             notifier.dismiss(target.mailboxId, emailId)
-            state.adjustUnreadCount(target.mailboxId, -1)
+            // A conversation action can mark/archive several unread messages at once, so decrementing
+            // by one would be wrong. Re-read the server's Inbox total when it's available; only fall
+            // back to a single decrement if folders can't be read.
+            val inboxUnread = folders.getFolders(target.mailboxId).getOrNull()
+                ?.firstOrNull { it.id == SystemFolders.INBOX && it.unreadCountKnown }
+                ?.unreadCount
+            if (inboxUnread != null) {
+                state.setUnreadCount(target.mailboxId, inboxUnread)
+            } else {
+                state.adjustUnreadCount(target.mailboxId, -1)
+            }
             refreshBadge()
         }
         return result

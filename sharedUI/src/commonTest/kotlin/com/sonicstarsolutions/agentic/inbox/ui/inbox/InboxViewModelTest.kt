@@ -100,7 +100,6 @@ class InboxViewModelTest {
         domain: String? = null,
         newMailState: NewMailStateRepositoryImpl = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage()),
         newMailNotifier: FakeNewMailNotifier = FakeNewMailNotifier(),
-        appBadge: com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge = com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge(),
         externalScope: CoroutineScope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
     ): InboxViewModel = InboxViewModel(
         getEmails = GetEmailsUseCase(repository),
@@ -126,17 +125,7 @@ class InboxViewModelTest {
             GetMailboxesUseCase(mailboxRepository),
             ObserveLiveUpdatesUseCase(liveUpdates),
         ),
-        markInboxSeen = MarkInboxSeenUseCase(
-            newMailState,
-            newMailNotifier,
-            com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshAppBadgeUseCase(
-                com.sonicstarsolutions.agentic.inbox.testutil.FakeNotificationSettingsRepository(
-                    com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings(enabled = true),
-                ),
-                newMailState,
-                appBadge,
-            ),
-        ),
+        markInboxSeen = MarkInboxSeenUseCase(newMailState, newMailNotifier),
         // Stands in for the app-lifetime scope; shares the test's virtual clock so the undo
         // window can be advanced past.
         externalScope = externalScope,

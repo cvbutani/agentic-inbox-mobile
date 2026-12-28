@@ -262,7 +262,10 @@ class FolderRepositoryImplTest {
 
         val result = repository.getFolders("mb1")
 
-        assertEquals(listOf(Folder(id = "work", name = "Work", unreadCount = 3, isSystem = false)), result.getOrThrow())
+        assertEquals(
+            listOf(Folder(id = "work", name = "Work", unreadCount = 3, isSystem = false, unreadCountKnown = false)),
+            result.getOrThrow(),
+        )
     }
 
     @Test

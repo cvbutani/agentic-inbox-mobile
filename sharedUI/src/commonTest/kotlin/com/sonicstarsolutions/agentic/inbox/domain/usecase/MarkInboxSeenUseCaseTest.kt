@@ -2,10 +2,7 @@ package com.sonicstarsolutions.agentic.inbox.domain.usecase
 
 import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
-import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
-import com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailNotifier
-import com.sonicstarsolutions.agentic.inbox.testutil.FakeNotificationSettingsRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNewMailStateStorage
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -16,9 +13,7 @@ class MarkInboxSeenUseCaseTest {
 
     private val state = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
     private val notifier = FakeNewMailNotifier()
-    private val badge = FakeAppBadge()
-    private val settings = FakeNotificationSettingsRepository(NotificationSettings(enabled = true))
-    private val markSeen = MarkInboxSeenUseCase(state, notifier, RefreshAppBadgeUseCase(settings, state, badge))
+    private val markSeen = MarkInboxSeenUseCase(state, notifier)
 
     private fun mail(id: String, date: String, mailboxId: String = "") = EmailSummary(
         id = id, subject = "s", sender = "x", recipient = "y", date = date, read = false, starred = false,
@@ -78,23 +73,22 @@ class MarkInboxSeenUseCaseTest {
     }
 
     @Test
-    fun `seeing the inbox clears its badge, leaving other mailboxes' unread counts`() = runTest {
+    fun `seeing the inbox leaves unread counts alone since messages are still unread`() = runTest {
         state.setUnreadCount("a", 3)
         state.setUnreadCount("b", 2)
 
         markSeen("a", listOf(mail("1", "2026-12-04T10:00:00Z")))
 
-        assertEquals(2, badge.count)
+        assertEquals(3, state.unreadCounts()["a"])
         assertEquals(2, state.unreadCounts()["b"])
-        assertEquals(0, state.unreadCounts()["a"])
     }
 
     @Test
-    fun `seeing the only mailbox clears the badge completely`() = runTest {
+    fun `seeing an empty inbox leaves its unread count alone`() = runTest {
         state.setUnreadCount("a", 3)
 
         markSeen("a", emptyList())
 
-        assertEquals(listOf(0), badge.calls)
+        assertEquals(3, state.unreadCounts()["a"])
     }
 }

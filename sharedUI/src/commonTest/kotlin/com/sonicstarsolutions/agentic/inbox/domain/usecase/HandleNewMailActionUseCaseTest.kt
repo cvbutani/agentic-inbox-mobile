@@ -10,6 +10,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeCredentialsRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeFolderRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailNotifier
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNotificationSettingsRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNewMailStateStorage
@@ -24,6 +25,20 @@ class HandleNewMailActionUseCaseTest {
         stored = Credentials(baseUrl = "https://mail.example.dev", clientId = "id", clientSecret = "secret"),
     )
     private val emails = FakeEmailRepository()
+    private var inboxUnread = 1
+    private val folders = FakeFolderRepository().apply {
+        handler = {
+            Result.success(
+                SystemFolders.defaults.map { folder ->
+                    if (folder.id == SystemFolders.INBOX) {
+                        folder.copy(unreadCount = inboxUnread, unreadCountKnown = true)
+                    } else {
+                        folder
+                    }
+                },
+            )
+        }
+    }
     private val state = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
     private val notifier = FakeNewMailNotifier()
     private val badge = FakeAppBadge()
@@ -34,6 +49,7 @@ class HandleNewMailActionUseCaseTest {
         bulkUpdateEmails = BulkUpdateEmailsUseCase(emails),
         moveEmail = MoveEmailUseCase(emails),
         emails = emails,
+        folders = folders,
         state = state,
         notifier = notifier,
         refreshBadge = RefreshAppBadgeUseCase(settings, state, badge),
@@ -63,6 +79,30 @@ class HandleNewMailActionUseCaseTest {
         val call = emails.bulkCalls.single()
         assertEquals(mapOf("e1" to "t1"), call.conversations)
         assertEquals(SystemFolders.INBOX, call.folder)
+    }
+
+    @Test
+    fun `a conversation action sets the badge to the refreshed inbox total`() = runTest {
+        state.setUnreadCount("a", 5)
+        inboxUnread = 2 // the conversation had three unread messages
+
+        val result = handle(NewMailAction.MARK_READ, message.copy(isConversation = true))
+
+        assertTrue(result.isSuccess)
+        assertEquals(2, state.unreadCounts()["a"])
+        assertEquals(2, badge.count)
+    }
+
+    @Test
+    fun `falls back to a one-message decrement when folders cannot be read`() = runTest {
+        state.setUnreadCount("a", 3)
+        folders.handler = { Result.failure(RuntimeException("offline")) }
+
+        val result = handle(NewMailAction.MARK_READ, message)
+
+        assertTrue(result.isSuccess)
+        assertEquals(2, state.unreadCounts()["a"])
+        assertEquals(2, badge.count)
     }
 
     @Test
