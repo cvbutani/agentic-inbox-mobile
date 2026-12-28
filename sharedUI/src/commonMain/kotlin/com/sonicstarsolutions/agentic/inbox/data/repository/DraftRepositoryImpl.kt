@@ -31,10 +31,11 @@ class DraftRepositoryImpl(
     override suspend fun delete(id: String) = draftDao.deleteById(id)
 }
 
-/** Files are kept with the draft row as base64 JSON, so a resumed draft always has its bytes. */
-private fun encodeAttachments(attachments: List<ComposeAttachment>): String? {
-    if (attachments.isEmpty()) return null
-    return buildJsonArray {
+/** Files are kept with the draft row as base64 JSON, so a resumed draft always has its bytes.
+ * An explicitly empty list is stored as `[]` so it stays distinguishable from a legacy row's
+ * `null` (attachments unknown). */
+private fun encodeAttachments(attachments: List<ComposeAttachment>): String =
+    buildJsonArray {
         attachments.forEach { attachment ->
             add(
                 buildJsonObject {
@@ -45,7 +46,6 @@ private fun encodeAttachments(attachments: List<ComposeAttachment>): String? {
             )
         }
     }.toString()
-}
 
 private fun decodeAttachments(json: String?): List<ComposeAttachment> {
     if (json.isNullOrBlank()) return emptyList()
@@ -91,4 +91,5 @@ private fun DraftEntity.toDomain(): Draft = Draft(
     threadId = threadId,
     updatedAt = updatedAt,
     attachments = decodeAttachments(attachmentsJson),
+    attachmentsPersisted = attachmentsJson != null,
 )

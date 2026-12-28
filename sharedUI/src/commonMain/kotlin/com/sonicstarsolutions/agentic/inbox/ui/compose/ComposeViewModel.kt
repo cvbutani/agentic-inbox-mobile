@@ -184,8 +184,9 @@ class ComposeViewModel(
                         attachments = resumed.attachments,
                     )
                 }
-                // Drafts store their files now; only a draft from before that (no stored files) re-fetches a forward's originals.
-                if (mode == ComposeMode.FORWARD && emailId != null && resumed.attachments.isEmpty()) {
+                // Drafts store their files now; only a draft from before that (attachments unknown,
+                // not just empty) re-fetches a forward's originals.
+                if (mode == ComposeMode.FORWARD && emailId != null && !resumed.attachmentsPersisted) {
                     getThread(currentMailboxId, emailId, threadId)
                         .onSuccess { messages -> messages.firstOrNull { it.id == emailId }?.let { attachFilesOf(it) } }
                         .onFailure { _state.update { it.copy(errorMessage = "The original files couldn't be attached.") } }
@@ -485,6 +486,7 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
             threadId = threadId,
             updatedAt = now(),
             attachments = current.attachments,
+            attachmentsPersisted = true,
         )
         if (draft.isEmpty) {
             // Everything's been cleared out — drop the draft rather than keep an empty row.
