@@ -13,6 +13,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxesUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetThreadUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ProcessOutboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ReadAttachmentUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ReplyEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SaveDraftUseCase
@@ -74,6 +75,23 @@ class ComposeOutboxTest {
         attachments = emptyList(),
     )
 
+    private fun draftMessage(id: String = "d1") = EmailDetail(
+        id = id,
+        subject = "Re: Hello",
+        sender = "me@example.dev",
+        recipient = "bob@example.dev",
+        cc = null,
+        bcc = null,
+        date = "2026-07-17T00:00:00Z",
+        read = true,
+        starred = false,
+        threadId = "t1",
+        folderId = "draft",
+        body = "half-written draft",
+        attachments = emptyList(),
+        inReplyTo = null,
+    )
+
     private fun TestScope.buildViewModel(
         mode: ComposeMode = ComposeMode.NEW,
         emailId: String? = null,
@@ -82,6 +100,7 @@ class ComposeOutboxTest {
         emailRepository: FakeEmailRepository = FakeEmailRepository(),
         draftRepository: FakeDraftRepository = FakeDraftRepository(),
         outboxRepository: FakeOutboxRepository = FakeOutboxRepository(),
+        threadRepository: FakeThreadRepository = FakeThreadRepository(result = Result.success(listOf(original()))),
         newIdempotencyKey: () -> String = { "key-1" },
     ): ComposeViewModel {
         val mailboxRepository = FakeMailboxRepository().apply {
@@ -89,7 +108,7 @@ class ComposeOutboxTest {
         }
         return ComposeViewModel(
             getMailbox = GetMailboxUseCase(mailboxRepository),
-            getThread = GetThreadUseCase(FakeThreadRepository(result = Result.success(listOf(original())))),
+            getThread = GetThreadUseCase(threadRepository),
             sendEmailUseCase = SendEmailUseCase(emailRepository),
             replyEmailUseCase = ReplyEmailUseCase(emailRepository),
             forwardEmailUseCase = ForwardEmailUseCase(emailRepository),
@@ -242,5 +261,39 @@ class ComposeOutboxTest {
         assertEquals("draft-1", queued.sourceDraftId)
         assertNull(drafts.get("draft-1"))
         assertNull(viewModel.state.value.draftId)
+    }
+
+    @Test
+    fun `queuing an EDIT_DRAFT send records the server draft and deletes it after outbox succeeds`() = runTest {
+        val outbox = FakeOutboxRepository()
+        val emails = FakeEmailRepository(sendResult = Result.failure(IllegalStateException("offline")))
+        val viewModel = buildViewModel(
+            mode = ComposeMode.EDIT_DRAFT,
+            emailId = "d1",
+            threadId = "t1",
+            emailRepository = emails,
+            outboxRepository = outbox,
+            threadRepository = FakeThreadRepository(result = Result.success(listOf(draftMessage("d1")))),
+        )
+        advanceUntilIdle()
+
+        viewModel.send()
+
+        val queued = outbox.getAll().single()
+        assertEquals("d1", queued.sourceDraftId)
+        assertEquals(OutboxKind.SEND, queued.kind)
+        assertEquals("key-1", emails.sendCalls.single().idempotencyKey)
+
+        emails.sendResult = Result.success(Unit)
+        ProcessOutboxUseCase(
+            outbox = outbox,
+            sendEmail = SendEmailUseCase(emails),
+            replyEmail = ReplyEmailUseCase(emails),
+            forwardEmail = ForwardEmailUseCase(emails),
+            deleteEmail = DeleteEmailUseCase(emails),
+        ).processAll()
+
+        assertTrue(outbox.getAll().isEmpty())
+        assertEquals(listOf(FakeEmailRepository.DeleteCall("mb1", "d1")), emails.deleteCalls)
     }
 }
