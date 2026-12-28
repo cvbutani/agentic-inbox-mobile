@@ -543,13 +543,8 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         if (_state.value.sending || stillFetchingFiles()) return
         // The composer refuses oversized files on add, but a draft saved before that cap (or
         // built with a different one) must still fail before the request leaves the device.
-        val attachments = _state.value.attachments
-        if (attachments.any { it.bytes.size > MAX_ATTACHMENT_BYTES }) {
-            _state.update { it.copy(errorMessage = "Each attachment must be 15 MB or smaller.") }
-            return
-        }
-        if (attachments.sumOf { it.bytes.size } > MAX_TOTAL_ATTACHMENT_BYTES) {
-            _state.update { it.copy(errorMessage = "Scheduled attachments can't exceed 25 MB in total") }
+        scheduledAttachmentError(_state.value.attachments.map { it.bytes.size.toLong() })?.let { message ->
+            _state.update { it.copy(errorMessage = message) }
             return
         }
         SendLater.problemWith(sendAt, now)?.let { problem ->
@@ -626,3 +621,21 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
 
 /** The recipient fields that offer contact suggestions. */
 enum class ComposeField { TO, CC, BCC }
+
+/**
+ * Validation before scheduling attachments. Uses Long sizes and a subtraction comparison so a
+ * large list of files cannot overflow the total-size check and slip past the cap.
+ */
+internal fun scheduledAttachmentError(attachmentSizes: List<Long>): String? {
+    if (attachmentSizes.any { it > ComposeViewModel.MAX_ATTACHMENT_BYTES.toLong() }) {
+        return "Each attachment must be 15 MB or smaller."
+    }
+    val cap = ComposeViewModel.MAX_TOTAL_ATTACHMENT_BYTES.toLong()
+    var total = 0L
+    for (size in attachmentSizes) {
+        // Check against the remaining room instead of summing first, which is overflow-safe.
+        if (size > cap - total) return "Scheduled attachments can't exceed 25 MB in total"
+        total += size
+    }
+    return null
+}

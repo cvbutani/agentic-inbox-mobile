@@ -188,6 +188,16 @@ class ComposeAttachmentsTest {
     }
 
     @Test
+    fun `the scheduled attachment total guard is overflow-safe across many files`() {
+        val fifteenMb = 15L * 1024 * 1024
+        assertEquals(
+            "Scheduled attachments can't exceed 25 MB in total",
+            scheduledAttachmentError(List(200) { fifteenMb }),
+        )
+        assertNull(scheduledAttachmentError(listOf(1024L, 2048L)))
+    }
+
+    @Test
     fun `scheduling refuses a saved draft whose attachments exceed the total cap`() = runTest {
         val chunk = ByteArray(13 * 1024 * 1024)
         val oversized = listOf(
