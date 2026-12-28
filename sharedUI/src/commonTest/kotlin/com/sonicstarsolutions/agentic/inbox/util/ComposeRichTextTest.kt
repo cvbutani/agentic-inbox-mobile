@@ -108,6 +108,36 @@ class ComposeRichTextTest {
     }
 
     @Test
+    fun `an html signature is only replaced at the end of the body`() {
+        val html = ComposeRichText.toHtml(
+            "Hello\n\n-- \nAlex\nMore text",
+            signatureHtml = "<b>Alex</b>",
+            signatureText = "Alex",
+        )
+
+        assertFalse(html.contains("<b>Alex</b>"), html)
+        assertTrue(html.contains("More text"), html)
+    }
+
+    @Test
+    fun `an html signature in a reply is replaced before the quoted original`() {
+        val source = "-- \nAlex\n\n---------- Original message ----------\nFrom: Bob <bob@example.dev>\n\nHi"
+        val html = ComposeRichText.toHtml(source, signatureHtml = "<b>Alex</b>", signatureText = "Alex")
+
+        assertTrue(html.startsWith("<div>-- <br><b>Alex</b></div><blockquote>"), html)
+        assertTrue(html.contains("From: Bob &lt;bob@example.dev&gt;"), html)
+    }
+
+    @Test
+    fun `a matching marker inside the quoted original is left alone`() {
+        val source = "My reply\n\n---------- Original message ----------\nFrom: Alex <alex@example.dev>\n\nOld body\n\n-- \nAlex"
+        val html = ComposeRichText.toHtml(source, signatureHtml = "<b>Alex</b>", signatureText = "Alex")
+
+        assertFalse(html.contains("<b>Alex</b>"), html)
+        assertTrue(html.contains("Old body"), html)
+    }
+
+    @Test
     fun `outbound sanitizer strips scripts handlers and unsafe urls while keeping formatting`() {
         val dirty = """
             <b>Hi</b><script>alert(1)</script>

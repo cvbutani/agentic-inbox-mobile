@@ -58,7 +58,7 @@ object ComposeRichText {
 
         val body = if (safeSignature != null && sigText != null) {
             val marker = SIGNATURE_MARKER_PREFIX + sigText
-            val index = normalized.indexOf(marker)
+            val index = findAnchoredSignature(normalized, marker)
             if (index >= 0) {
                 val before = renderBlocks(normalized.substring(0, index).trimEnd('\n'))
                 val after = renderBlocks(normalized.substring(index + marker.length).trimStart('\n'))
@@ -95,6 +95,34 @@ object ComposeRichText {
         return text.lineSequence().any {
             BULLET_LINE.matches(it) || NUMBERED_LINE.matches(it) || QUOTE_LINE.matches(it)
         }
+    }
+
+    /**
+     * The configured signature block is either at the end of the composer (new messages) or,
+     * for replies/forwards, right before the quoted original message. A `-- \n<text>` sequence
+     * in the middle of the user's own prose is not a signature and stays untouched.
+     */
+    private fun findAnchoredSignature(source: String, marker: String): Int {
+        var from = 0
+        while (true) {
+            val index = source.indexOf(marker, from)
+            if (index < 0) return -1
+            if (isAnchoredSignature(source, index, marker)) return index
+            from = index + 1
+        }
+    }
+
+    private fun isAnchoredSignature(source: String, index: Int, marker: String): Boolean {
+        if (index > 0 && source[index - 1] != '\n') return false
+        val remainder = source.substring(index + marker.length).trimStart('\n', '\r', ' ', '\t')
+        if (remainder == QUOTE_HEADER || remainder.startsWith("$QUOTE_HEADER\n") || remainder.startsWith("$QUOTE_HEADER\r")) {
+            return true
+        }
+        if (remainder.isNotEmpty()) return false
+        // At the end of the body only counts as the composer's signature when it isn't the
+        // signature of a quoted original message.
+        val quoteIndex = source.indexOf(QUOTE_HEADER)
+        return quoteIndex < 0 || index < quoteIndex
     }
 
     private fun renderBlocks(text: String): String {
