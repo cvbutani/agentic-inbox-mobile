@@ -10,7 +10,7 @@ import androidx.sqlite.execSQL
 
 @Database(
     entities = [MailboxEntity::class, FolderEntity::class, EmailEntity::class, DraftEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @ConstructedBy(AppDatabaseConstructor::class)
@@ -72,7 +72,16 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
-/** Room's KSP processor generates the `actual` implementation of this per target (Android/iOS) —
+/** Adds `attachmentsJson` to `drafts` so local drafts keep their attached files across composer
+ * sessions. Draft rows are the only copy of the user's work, so this is a real migration rather
+ * than a destructive fallback. Existing drafts read as having no files. */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `drafts` ADD COLUMN `attachmentsJson` TEXT")
+    }
+}
+
+/** Room's KSP processor generates the `actual` implementation of this per target (Android/iOS) -
  * required boilerplate for Room's Kotlin Multiplatform constructor pattern. */
 @Suppress("NO_ACTUAL_FOR_EXPECT")
 expect object AppDatabaseConstructor : RoomDatabaseConstructor<AppDatabase> {

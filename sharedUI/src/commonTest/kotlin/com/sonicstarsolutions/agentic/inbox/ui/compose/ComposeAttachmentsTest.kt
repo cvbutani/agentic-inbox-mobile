@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -51,6 +52,8 @@ class ComposeAttachmentsTest {
         emailRepository: FakeEmailRepository = FakeEmailRepository(),
         scheduleRepository: FakeScheduleRepository = FakeScheduleRepository(),
         contactRepository: FakeContactRepository = FakeContactRepository(),
+        draftRepository: FakeDraftRepository = FakeDraftRepository(),
+        draftId: String? = null,
     ): ComposeViewModel = ComposeViewModel(
         getMailbox = GetMailboxUseCase(
             FakeMailboxRepository().apply {
@@ -64,9 +67,9 @@ class ComposeAttachmentsTest {
         scheduleEmailUseCase = ScheduleEmailUseCase(scheduleRepository),
         searchContacts = SearchContactsUseCase(contactRepository),
         deleteEmailUseCase = DeleteEmailUseCase(emailRepository),
-        saveDraftUseCase = SaveDraftUseCase(FakeDraftRepository()),
-        getDraftUseCase = GetDraftUseCase(FakeDraftRepository()),
-        deleteDraftUseCase = DeleteDraftUseCase(FakeDraftRepository()),
+        saveDraftUseCase = SaveDraftUseCase(draftRepository),
+        getDraftUseCase = GetDraftUseCase(draftRepository),
+        deleteDraftUseCase = DeleteDraftUseCase(draftRepository),
         getMailboxes = com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxesUseCase(com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository()),
         lastSenderStore = com.sonicstarsolutions.agentic.inbox.testutil.FakeLastSenderStore(),
         readAttachment = com.sonicstarsolutions.agentic.inbox.domain.usecase.ReadAttachmentUseCase(com.sonicstarsolutions.agentic.inbox.testutil.FakeAttachmentRepository()),
@@ -75,6 +78,7 @@ class ComposeAttachmentsTest {
         mode = ComposeMode.NEW,
         emailId = null,
         threadId = null,
+        draftId = draftId,
     )
 
     @Test
@@ -143,13 +147,41 @@ class ComposeAttachmentsTest {
     }
 
     @Test
-    fun `adding an attachment alone does not claim a draft`() = runTest {
-        // Local drafts can't persist attachment bytes (v1 limitation) — so an attachment-only
-        // change must not create a draft row that would silently resume without its files.
-        val viewModel = buildViewModel()
+    fun `adding an attachment alone saves the draft with its bytes and resume restores them`() = runTest {
+        val drafts = FakeDraftRepository()
+        val viewModel = buildViewModel(draftRepository = drafts)
 
-        viewModel.addAttachment("photo.jpg", "image/jpeg", ByteArray(10))
+        viewModel.addAttachment("photo.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
 
-        assertNull(viewModel.state.value.draftId)
+        val draftId = viewModel.state.value.draftId
+        assertNotNull(draftId, "an attachment is draft content and claims a draft id")
+        viewModel.saveDraftNow()
+        advanceUntilIdle()
+        val saved = drafts.get(draftId)
+        assertNotNull(saved)
+        val attachment = saved.attachments.single()
+        assertEquals("photo.jpg", attachment.filename)
+        assertTrue(attachment.bytes.contentEquals(byteArrayOf(1, 2, 3)))
+
+        val resumed = buildViewModel(draftRepository = drafts, draftId = draftId)
+        advanceUntilIdle()
+
+        assertEquals(listOf("photo.jpg"), resumed.state.value.attachments.map { it.filename })
+        assertTrue(resumed.state.value.attachments.single().bytes.contentEquals(byteArrayOf(1, 2, 3)))
+        assertTrue(resumed.state.value.attachments.single().mimeType == "image/jpeg")
+    }
+
+    @Test
+    fun `removing the last attachment autosaves the draft without files`() = runTest {
+        val drafts = FakeDraftRepository()
+        val viewModel = buildViewModel(draftRepository = drafts)
+        viewModel.addAttachment("photo.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+        val draftId = viewModel.state.value.draftId!!
+
+        viewModel.removeAttachment(0)
+        viewModel.saveDraftNow()
+        advanceUntilIdle()
+
+        assertTrue(drafts.get(draftId)?.attachments.orEmpty().isEmpty())
     }
 }

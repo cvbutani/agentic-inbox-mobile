@@ -26,9 +26,14 @@ data class Draft(
     val originalEmailId: String? = null,
     val threadId: String? = null,
     val updatedAt: Long,
+    /** Files attached to the draft, stored with it so resuming never drops them. */
+    val attachments: List<ComposeAttachment> = emptyList(),
+    /** True when [attachments] was stored with the draft. False for a draft from before
+     * attachments were persisted, where an empty list means "unknown", not "none". */
+    val attachmentsPersisted: Boolean = false,
 ) {
-    /** A draft with nothing in it isn't worth keeping — the composer deletes rather than saves
+    /** A draft with nothing in it isn't worth keeping - the composer deletes rather than saves
      * these, so closing an untouched composer doesn't litter the Drafts folder. */
     val isEmpty: Boolean
-        get() = to.isBlank() && cc.isBlank() && bcc.isBlank() && subject.isBlank() && body.isBlank()
+        get() = to.isBlank() && cc.isBlank() && bcc.isBlank() && subject.isBlank() && body.isBlank() && attachments.isEmpty()
 }

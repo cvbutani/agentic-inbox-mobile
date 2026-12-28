@@ -181,10 +181,12 @@ class ComposeViewModel(
                         subject = resumed.subject,
                         body = editableBody(resumed.body),
                         draftId = resumed.id,
+                        attachments = resumed.attachments,
                     )
                 }
-                // Drafts don't store files, so a resumed forward fetches the original's again.
-                if (mode == ComposeMode.FORWARD && emailId != null) {
+                // Drafts store their files now; only a draft from before that (attachments unknown,
+                // not just empty) re-fetches a forward's originals.
+                if (mode == ComposeMode.FORWARD && emailId != null && !resumed.attachmentsPersisted) {
                     getThread(currentMailboxId, emailId, threadId)
                         .onSuccess { messages -> messages.firstOrNull { it.id == emailId }?.let { attachFilesOf(it) } }
                         .onFailure { _state.update { it.copy(errorMessage = "The original files couldn't be attached.") } }
@@ -329,9 +331,8 @@ class ComposeViewModel(
     private fun editableBody(body: String): String =
         if (HtmlTextExtractor.containsHtml(body)) HtmlTextExtractor.toEditableText(body) else body
 
-    // Deliberately not edit(): attachment changes never mark the draft dirty, because drafts
-    // can't persist the bytes — a draft row that resumes without its files would lose them
-    // more silently than never claiming one.
+    // Attachments are saved with the draft (bytes included), so changing them marks the draft
+    // dirty and schedules an autosave like any other edit.
     fun addAttachment(filename: String, mimeType: String, bytes: ByteArray) {
         if (bytes.size > MAX_ATTACHMENT_BYTES) {
             _state.update { it.copy(errorMessage = "\"$filename\" is larger than 15 MB") }
@@ -342,15 +343,15 @@ class ComposeViewModel(
             _state.update { it.copy(errorMessage = "Attachments can't exceed 25 MB in total") }
             return
         }
-        _state.update {
+        edit {
             it.copy(attachments = it.attachments + ComposeAttachment(filename, mimeType, bytes), errorMessage = null)
         }
     }
 
     fun removeAttachment(index: Int) {
-        _state.update {
-            if (index !in it.attachments.indices) it
-            else it.copy(attachments = it.attachments.filterIndexed { i, _ -> i != index })
+        if (index !in _state.value.attachments.indices) return
+        edit {
+            it.copy(attachments = it.attachments.filterIndexed { i, _ -> i != index })
         }
     }
 
@@ -484,6 +485,8 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
             originalEmailId = emailId,
             threadId = threadId,
             updatedAt = now(),
+            attachments = current.attachments,
+            attachmentsPersisted = true,
         )
         if (draft.isEmpty) {
             // Everything's been cleared out — drop the draft rather than keep an empty row.

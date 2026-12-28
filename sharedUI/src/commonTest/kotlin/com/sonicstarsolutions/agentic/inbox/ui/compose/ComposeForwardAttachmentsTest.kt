@@ -29,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -71,6 +72,8 @@ class ComposeForwardAttachmentsTest {
         mode: ComposeMode,
         attachments: FakeAttachmentRepository,
         emails: FakeEmailRepository = FakeEmailRepository(),
+        drafts: FakeDraftRepository = FakeDraftRepository(),
+        draftId: String? = null,
     ): ComposeViewModel = ComposeViewModel(
         getMailbox = GetMailboxUseCase(
             FakeMailboxRepository().apply {
@@ -84,9 +87,9 @@ class ComposeForwardAttachmentsTest {
         scheduleEmailUseCase = ScheduleEmailUseCase(FakeScheduleRepository()),
         searchContacts = SearchContactsUseCase(FakeContactRepository()),
         deleteEmailUseCase = DeleteEmailUseCase(emails),
-        saveDraftUseCase = SaveDraftUseCase(FakeDraftRepository()),
-        getDraftUseCase = GetDraftUseCase(FakeDraftRepository()),
-        deleteDraftUseCase = DeleteDraftUseCase(FakeDraftRepository()),
+        saveDraftUseCase = SaveDraftUseCase(drafts),
+        getDraftUseCase = GetDraftUseCase(drafts),
+        deleteDraftUseCase = DeleteDraftUseCase(drafts),
         getMailboxes = GetMailboxesUseCase(FakeMailboxRepository()),
         lastSenderStore = FakeLastSenderStore(),
         readAttachment = ReadAttachmentUseCase(attachments),
@@ -95,6 +98,7 @@ class ComposeForwardAttachmentsTest {
         mode = mode,
         emailId = "e1",
         threadId = "t1",
+        draftId = draftId,
     )
 
     @Test
@@ -121,6 +125,26 @@ class ComposeForwardAttachmentsTest {
         val viewModel = buildViewModel(ComposeMode.FORWARD, attachments)
 
         assertTrue("a.pdf" in assertNotNull(viewModel.state.value.errorMessage))
+    }
+
+    @Test
+    fun `resuming a forward whose attachments were all removed keeps them removed`() = runTest {
+        val drafts = FakeDraftRepository()
+        val first = buildViewModel(ComposeMode.FORWARD, FakeAttachmentRepository(), drafts = drafts)
+        assertEquals(listOf("a.pdf"), first.state.value.attachments.map { it.filename })
+
+        first.removeAttachment(0)
+        first.saveDraftNow()
+        advanceUntilIdle()
+        val draftId = assertNotNull(first.state.value.draftId)
+
+        val resumed = buildViewModel(ComposeMode.FORWARD, FakeAttachmentRepository(), drafts = drafts, draftId = draftId)
+        advanceUntilIdle()
+
+        assertTrue(
+            resumed.state.value.attachments.isEmpty(),
+            "attachments the user removed must not be re-fetched from the original",
+        )
     }
 
     @Test
