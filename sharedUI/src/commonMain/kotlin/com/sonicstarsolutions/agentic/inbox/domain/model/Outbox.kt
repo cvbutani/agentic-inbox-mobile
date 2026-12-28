@@ -1,0 +1,24 @@
+package com.sonicstarsolutions.agentic.inbox.domain.model
+
+/** Which send endpoint an outbox message must be retried through. */
+enum class OutboxKind { SEND, REPLY, FORWARD }
+
+/**
+ * A message waiting on this device to be sent: the original request, its stable
+ * Idempotency-Key, and which endpoint to use. Retries reuse the same key so a request that
+ * actually reached the server before timing out cannot deliver twice.
+ */
+data class OutboxMessage(
+    val id: String,
+    val mailboxId: String,
+    val kind: OutboxKind,
+    val originalEmailId: String?,
+    val request: ComposeEmailRequest,
+    val idempotencyKey: String,
+    val createdAt: Long,
+    /** The draft whose server row should be removed after this message goes out (EDIT_DRAFT). */
+    val sourceDraftId: String? = null,
+    val lastError: String? = null,
+    /** A permanent 4xx failure - kept for the user to retry/delete, skipped by auto-retry. */
+    val failedPermanently: Boolean = false,
+)

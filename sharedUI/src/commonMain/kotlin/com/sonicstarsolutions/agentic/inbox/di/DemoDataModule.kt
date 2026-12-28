@@ -394,9 +394,9 @@ class DemoEmailRepository : EmailRepository {
         return Result.success(Unit)
     }
 
-    override suspend fun sendEmail(mailboxId: String, request: ComposeEmailRequest): Result<Unit> = Result.success(Unit)
-    override suspend fun replyEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit> = Result.success(Unit)
-    override suspend fun forwardEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit> = Result.success(Unit)
+    override suspend fun sendEmail(mailboxId: String, request: ComposeEmailRequest, idempotencyKey: String?): Result<Unit> = Result.success(Unit)
+    override suspend fun replyEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest, idempotencyKey: String?): Result<Unit> = Result.success(Unit)
+    override suspend fun forwardEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest, idempotencyKey: String?): Result<Unit> = Result.success(Unit)
     override suspend fun applyLocalAction(
         mailboxId: String,
         emailId: String,

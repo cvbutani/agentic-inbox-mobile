@@ -513,6 +513,32 @@ class EmailRepositoryImplTest {
     }
 
     @Test
+    fun `send, reply and forward pass the Idempotency-Key header when given`() = runTest {
+        val engine = MockEngine { request ->
+            val body = when {
+                request.url.encodedPath.endsWith("/reply") -> """{"id":"r1","status":"sent"}"""
+                request.url.encodedPath.endsWith("/forward") -> """{"id":"f1","status":"sent"}"""
+                else -> """{"id":"e1","status":"sent"}"""
+            }
+            respond(
+                content = body,
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val repository = EmailRepositoryImpl(apiFor(engine), FakeEmailDao())
+
+        repository.sendEmail("mb1", composeRequest(), idempotencyKey = "key-send")
+        repository.replyEmail("mb1", "e1", composeRequest(), idempotencyKey = "key-reply")
+        repository.forwardEmail("mb1", "e1", composeRequest(), idempotencyKey = "key-forward")
+
+        assertEquals(
+            listOf("key-send", "key-reply", "key-forward"),
+            engine.requestHistory.map { it.headers["Idempotency-Key"] },
+        )
+    }
+
+    @Test
     fun `sendEmail always sends an explicit disposition for each attachment`() = runTest {
         val engine = MockEngine { _ ->
             respond(

@@ -25,6 +25,10 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.StopNewMailChecksUseC
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateFolderUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateMailboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteDraftUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteOutboxMessageUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.EnqueueOutboxMessageUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveOutboxUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ProcessOutboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ForwardEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetAllowedDomainsUseCase
@@ -153,6 +157,10 @@ val useCaseModule = module {
     singleOf(::GetDraftUseCase)
     singleOf(::ObserveDraftsUseCase)
     singleOf(::DeleteDraftUseCase)
+    singleOf(::EnqueueOutboxMessageUseCase)
+    singleOf(::ObserveOutboxUseCase)
+    singleOf(::DeleteOutboxMessageUseCase)
+    singleOf(::ProcessOutboxUseCase)
     singleOf(::GetMailboxSettingsUseCase)
     singleOf(::GetDomainSettingsUseCase)
     singleOf(::UpdateDomainSettingsUseCase)

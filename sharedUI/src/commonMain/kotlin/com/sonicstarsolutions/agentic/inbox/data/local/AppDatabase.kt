@@ -9,8 +9,8 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 @Database(
-    entities = [MailboxEntity::class, FolderEntity::class, EmailEntity::class, DraftEntity::class],
-    version = 6,
+    entities = [MailboxEntity::class, FolderEntity::class, EmailEntity::class, DraftEntity::class, OutboxEntity::class],
+    version = 7,
     exportSchema = true,
 )
 @ConstructedBy(AppDatabaseConstructor::class)
@@ -19,6 +19,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun folderDao(): FolderDao
     abstract fun emailDao(): EmailDao
     abstract fun draftDao(): DraftDao
+    abstract fun outboxDao(): OutboxDao
 }
 
 /**
@@ -78,6 +79,33 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
 val MIGRATION_5_6 = object : Migration(5, 6) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE `drafts` ADD COLUMN `attachmentsJson` TEXT")
+    }
+}
+
+/** Adds the Outbox table: queued sends are user data, so this is a real migration. */
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `outbox` (" +
+                "`id` TEXT NOT NULL, " +
+                "`mailboxId` TEXT NOT NULL, " +
+                "`kind` TEXT NOT NULL, " +
+                "`originalEmailId` TEXT, " +
+                "`fromEmail` TEXT NOT NULL, " +
+                "`fromName` TEXT NOT NULL, " +
+                "`toJson` TEXT NOT NULL, " +
+                "`ccJson` TEXT NOT NULL, " +
+                "`bccJson` TEXT NOT NULL, " +
+                "`subject` TEXT NOT NULL, " +
+                "`body` TEXT NOT NULL, " +
+                "`attachmentsJson` TEXT NOT NULL, " +
+                "`idempotencyKey` TEXT NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL, " +
+                "`sourceDraftId` TEXT, " +
+                "`lastError` TEXT, " +
+                "`failedPermanently` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+        )
     }
 }
 

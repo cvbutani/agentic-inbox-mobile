@@ -36,7 +36,9 @@ import com.sonicstarsolutions.agentic.inbox.data.local.KSafeNewMailStateStorage
 import com.sonicstarsolutions.agentic.inbox.data.local.KSafeNotificationSettingsStorage
 import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.NotificationSettingsRepositoryImpl
+import com.sonicstarsolutions.agentic.inbox.data.repository.OutboxRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NewMailStateRepository
+import com.sonicstarsolutions.agentic.inbox.domain.repository.OutboxRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NotificationSettingsRepository
 import eu.anifantakis.lib.ksafe.KSafe
 import org.koin.core.qualifier.named
@@ -73,6 +75,7 @@ val repositoryModule = module {
     single<ContactRepository> { ContactRepositoryImpl(get()) }
     single<ThreadRepository> { ThreadRepositoryImpl(get()) }
     single<DraftRepository> { DraftRepositoryImpl(get()) }
+    single<OutboxRepository> { OutboxRepositoryImpl(get()) }
     single<ConnectionRepository> { ConnectionRepositoryImpl(get()) }
     single<ImportRepository> { ImportRepositoryImpl(get()) }
     single<AttachmentRepository> { AttachmentRepositoryImpl(get(), get()) }

@@ -8,8 +8,18 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
 import com.sonicstarsolutions.agentic.inbox.domain.model.Folder
 import com.sonicstarsolutions.agentic.inbox.domain.model.Label
 import com.sonicstarsolutions.agentic.inbox.domain.model.LiveScope
+import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
+import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxKind
+import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateFolderUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteOutboxMessageUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveOutboxUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ProcessOutboxUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.SendEmailUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ReplyEmailUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ForwardEmailUseCase
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeOutboxRepository
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateLabelUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteLabelUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetEmailsByLabelUseCase
@@ -94,6 +104,7 @@ class InboxViewModelTest {
         repository: FakeEmailRepository,
         folderRepository: FakeFolderRepository = FakeFolderRepository(),
         draftRepository: FakeDraftRepository = FakeDraftRepository(),
+        outboxRepository: FakeOutboxRepository? = null,
         labelRepository: FakeLabelRepository = FakeLabelRepository(),
         liveUpdates: FakeLiveUpdates = FakeLiveUpdates(),
         mailboxRepository: FakeMailboxRepository = FakeMailboxRepository(),
@@ -119,6 +130,17 @@ class InboxViewModelTest {
         observeLiveUpdates = ObserveLiveUpdatesUseCase(liveUpdates),
         observeDraftsUseCase = ObserveDraftsUseCase(draftRepository),
         deleteDraftUseCase = DeleteDraftUseCase(draftRepository),
+        observeOutbox = outboxRepository?.let { ObserveOutboxUseCase(it) },
+        processOutbox = outboxRepository?.let {
+            ProcessOutboxUseCase(
+                outbox = it,
+                sendEmail = SendEmailUseCase(repository),
+                replyEmail = ReplyEmailUseCase(repository),
+                forwardEmail = ForwardEmailUseCase(repository),
+                deleteEmail = DeleteEmailUseCase(repository),
+            )
+        },
+        deleteOutbox = outboxRepository?.let { DeleteOutboxMessageUseCase(it) },
         getDomainEmails = GetDomainEmailsUseCase(repository),
         getDomainFolders = GetDomainFoldersUseCase(folderRepository),
         observeDomainLiveUpdates = ObserveDomainLiveUpdatesUseCase(
@@ -249,6 +271,72 @@ class InboxViewModelTest {
 
         assertEquals(listOf("d1"), drafts.deleteCalls)
         assertTrue(viewModel.state.value.drafts.isEmpty())
+    }
+
+    private fun outboxMessage(id: String = "m1") = OutboxMessage(
+        id = id,
+        mailboxId = "mb1",
+        kind = OutboxKind.SEND,
+        originalEmailId = null,
+        request = ComposeEmailRequest(
+            fromEmail = "me@example.dev",
+            fromName = "Me",
+            to = listOf("bob@example.dev"),
+            subject = "Queued subject",
+            body = "Body",
+        ),
+        idempotencyKey = "key-$id",
+        createdAt = 100L,
+    )
+
+    @Test
+    fun `the outbox folder appears after Drafts only while something is queued`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        val folders = viewModel.state.value.displayFolders
+        val draftIndex = folders.indexOfFirst { it.id == SystemFolders.DRAFT }
+        assertEquals(SystemFolders.OUTBOX, folders[draftIndex + 1].id)
+        assertEquals(1, folders[draftIndex + 1].unreadCount)
+
+        val callsBefore = repository.calls.size
+        viewModel.selectFolder(folders[draftIndex + 1])
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.showingOutbox)
+        assertEquals(callsBefore, repository.calls.size, "the Outbox must not query the server folder")
+        assertEquals(listOf("m1"), viewModel.state.value.outbox.map { it.id })
+    }
+
+    @Test
+    fun `retrying a queued message sends it once and empties the outbox`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        viewModel.retryOutbox(viewModel.state.value.outbox.single())
+        advanceUntilIdle()
+
+        assertEquals("key-m1", repository.sendCalls.single().idempotencyKey)
+        assertTrue(viewModel.state.value.outbox.isEmpty())
+    }
+
+    @Test
+    fun `deleting a queued message removes it without sending`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        viewModel.deleteOutbox(viewModel.state.value.outbox.single())
+        advanceUntilIdle()
+
+        assertTrue(repository.sendCalls.isEmpty())
+        assertEquals(listOf("m1"), outbox.deleted)
+        assertTrue(viewModel.state.value.outbox.isEmpty())
     }
 
     @Test

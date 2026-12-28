@@ -1,0 +1,143 @@
+package com.sonicstarsolutions.agentic.inbox.domain.usecase
+
+import com.sonicstarsolutions.agentic.inbox.data.network.ApiException
+import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeAttachment
+import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
+import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxKind
+import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxMessage
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeOutboxRepository
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ProcessOutboxUseCaseTest {
+
+    private fun request() = ComposeEmailRequest(
+        fromEmail = "me@example.dev",
+        fromName = "Me",
+        to = listOf("bob@example.dev"),
+        cc = listOf("carol@example.dev"),
+        bcc = emptyList(),
+        subject = "Subject",
+        body = "Body",
+        attachments = listOf(ComposeAttachment("a.txt", "text/plain", "hi".encodeToByteArray())),
+    )
+
+    private fun message(
+        id: String = "m1",
+        kind: OutboxKind = OutboxKind.SEND,
+        originalEmailId: String? = null,
+        idempotencyKey: String = "key-1",
+        sourceDraftId: String? = null,
+    ) = OutboxMessage(
+        id = id,
+        mailboxId = "mb1",
+        kind = kind,
+        originalEmailId = originalEmailId,
+        request = request(),
+        idempotencyKey = idempotencyKey,
+        createdAt = 100L,
+        sourceDraftId = sourceDraftId,
+    )
+
+    private fun process(outbox: FakeOutboxRepository, emails: FakeEmailRepository) = ProcessOutboxUseCase(
+        outbox = outbox,
+        sendEmail = SendEmailUseCase(emails),
+        replyEmail = ReplyEmailUseCase(emails),
+        forwardEmail = ForwardEmailUseCase(emails),
+        deleteEmail = DeleteEmailUseCase(emails),
+    )
+
+    @Test
+    fun `processing a queued send calls send with its original idempotency key and removes it`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(message(sourceDraftId = "draft-1")))
+        val emails = FakeEmailRepository()
+
+        process(outbox, emails).processAll()
+
+        val call = emails.sendCalls.single()
+        assertEquals("mb1", call.mailboxId)
+        assertEquals("key-1", call.idempotencyKey)
+        assertEquals("Subject", call.request.subject)
+        assertEquals("a.txt", call.request.attachments.single().filename)
+        assertEquals(listOf("m1"), outbox.deleted)
+        assertTrue(outbox.getAll().isEmpty())
+        assertEquals(listOf(FakeEmailRepository.DeleteCall("mb1", "draft-1")), emails.deleteCalls)
+    }
+
+    @Test
+    fun `queued replies and forwards hit their original endpoints`() = runTest {
+        val outbox = FakeOutboxRepository(
+            initial = listOf(
+                message(id = "r1", kind = OutboxKind.REPLY, originalEmailId = "orig-1", idempotencyKey = "key-r"),
+                message(id = "f1", kind = OutboxKind.FORWARD, originalEmailId = "orig-2", idempotencyKey = "key-f"),
+            ),
+        )
+        val emails = FakeEmailRepository()
+
+        process(outbox, emails).processAll()
+
+        val reply = emails.replyCalls.single()
+        assertEquals("orig-1", reply.emailId)
+        assertEquals("key-r", reply.idempotencyKey)
+        val forward = emails.forwardCalls.single()
+        assertEquals("orig-2", forward.emailId)
+        assertEquals("key-f", forward.idempotencyKey)
+        assertTrue(outbox.getAll().isEmpty())
+    }
+
+    @Test
+    fun `an offline retry keeps the item queued and reuses the same key until it succeeds`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(message(idempotencyKey = "stable-key")))
+        val emails = FakeEmailRepository(sendResult = Result.failure(IllegalStateException("offline")))
+
+        process(outbox, emails).processAll()
+
+        val queued = outbox.get("m1")!!
+        assertEquals("offline", queued.lastError)
+        assertFalse(queued.failedPermanently)
+        assertEquals(1, emails.sendCalls.size)
+
+        emails.sendResult = Result.success(Unit)
+        process(outbox, emails).processAll()
+
+        assertEquals(2, emails.sendCalls.size)
+        assertEquals(listOf("stable-key", "stable-key"), emails.sendCalls.map { it.idempotencyKey })
+        assertNull(outbox.get("m1"))
+    }
+
+    @Test
+    fun `a permanent 4xx failure stays visible but is skipped by automatic retries`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(message()))
+        val emails = FakeEmailRepository(sendResult = Result.failure(ApiException(400, "Bad recipient")))
+
+        process(outbox, emails).processAll()
+
+        val failed = outbox.get("m1")!!
+        assertEquals("Bad recipient", failed.lastError)
+        assertTrue(failed.failedPermanently)
+
+        process(outbox, emails).processAll()
+        assertEquals(1, emails.sendCalls.size, "auto-retry must not hammer a permanent failure")
+
+        // The user can still tap Retry manually after fixing the cause.
+        emails.sendResult = Result.success(Unit)
+        assertTrue(process(outbox, emails).send(failed).isSuccess)
+        assertNull(outbox.get("m1"))
+    }
+
+    @Test
+    fun `only connectivity, timeouts and 5xx failures are queueable`() {
+        assertTrue(IllegalStateException("offline").isQueueableSendFailure())
+        assertTrue(ApiException(502, "delivery failed").isQueueableSendFailure())
+        assertTrue(ApiException(503, "unavailable").isQueueableSendFailure())
+        assertTrue(ApiException(408, "timeout").isQueueableSendFailure())
+        assertFalse(ApiException(400, "bad recipient").isQueueableSendFailure())
+        assertFalse(ApiException(409, "conflict").isQueueableSendFailure())
+        assertFalse(ApiException(429, "slow down").isQueueableSendFailure())
+    }
+}

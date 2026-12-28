@@ -12,8 +12,12 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.Folder
 import com.sonicstarsolutions.agentic.inbox.domain.model.Label
 import com.sonicstarsolutions.agentic.inbox.domain.model.isConversation
 import com.sonicstarsolutions.agentic.inbox.domain.model.LiveScope
+import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.BulkUpdateEmailsUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteOutboxMessageUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveOutboxUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ProcessOutboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateFolderUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateLabelUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteLabelUseCase
@@ -83,8 +87,10 @@ data class InboxUiState(
     val confirmingDelete: EmailSummary? = null,
     val pendingDelete: PendingDelete? = null,
     /** Locally saved drafts for this mailbox. Always observed, but only surfaced in the Drafts
-     * folder — see [showingDrafts]. */
+     * folder - see [showingDrafts]. */
     val drafts: List<Draft> = emptyList(),
+    /** Sends waiting locally to go out; shown as the Outbox pseudo-folder. */
+    val outbox: List<OutboxMessage> = emptyList(),
     /** Set when this list is the domain-wide "All inboxes" view rather than one mailbox. */
     val domain: String? = null,
     /** Domain-wide lists page by cursor, not page number: where the next page starts, or null
@@ -109,6 +115,20 @@ data class InboxUiState(
      * the folder to be honest about what's in it. */
     val showingDrafts: Boolean
         get() = currentFolder.id == SystemFolders.DRAFT
+
+    /** True while the list shows the local Outbox of queued sends. */
+    val showingOutbox: Boolean
+        get() = currentLabel == null && currentFolder.id == SystemFolders.OUTBOX
+
+    /** Folders plus the client-only Outbox row when there is something queued. */
+    val displayFolders: List<Folder>
+        get() {
+            if (domain != null || outbox.isEmpty()) return folders
+            val outboxFolder = Folder(id = SystemFolders.OUTBOX, name = "Outbox", unreadCount = outbox.size, isSystem = true)
+            val draftIndex = folders.indexOfFirst { it.id == SystemFolders.DRAFT }
+            if (draftIndex < 0) return listOf(outboxFolder) + folders
+            return folders.toMutableList().apply { add(draftIndex + 1, outboxFolder) }
+        }
 
     /** How many of the selected emails carry [labelId]: drives the tri-state box in the label picker. */
     fun labelCheck(labelId: String): LabelCheck {
@@ -143,6 +163,9 @@ class InboxViewModel(
     private val observeLiveUpdates: ObserveLiveUpdatesUseCase,
     private val observeDraftsUseCase: ObserveDraftsUseCase,
     private val deleteDraftUseCase: DeleteDraftUseCase,
+    private val observeOutbox: ObserveOutboxUseCase? = null,
+    private val processOutbox: ProcessOutboxUseCase? = null,
+    private val deleteOutbox: DeleteOutboxMessageUseCase? = null,
     private val getDomainEmails: GetDomainEmailsUseCase,
     private val getDomainFolders: GetDomainFoldersUseCase,
     private val observeDomainLiveUpdates: ObserveDomainLiveUpdatesUseCase,
@@ -174,6 +197,21 @@ class InboxViewModel(
         loadFolders()
         loadLabels()
         observeDrafts()
+        observeOutboxMessages()
+    }
+
+    private fun observeOutboxMessages() {
+        if (domain != null) return
+        val observe = observeOutbox ?: return
+        viewModelScope.launch {
+            observe(mailboxId).collect { list ->
+                _state.update { it.copy(outbox = list) }
+                // The pseudo-folder disappears with its last item; return to Inbox if it was open.
+                if (list.isEmpty() && _state.value.currentFolder.id == SystemFolders.OUTBOX) {
+                    selectFolder(SystemFolders.defaults.first { it.id == SystemFolders.INBOX })
+                }
+            }
+        }
     }
 
     /** [requestPage], and when it is the top of the Inbox, record that the user has now seen it. */
@@ -213,6 +251,18 @@ class InboxViewModel(
 
     fun deleteDraft(draftId: String) {
         viewModelScope.launch { deleteDraftUseCase(draftId) }
+    }
+
+    /** Attempts one queued message immediately (the Retry button in the Outbox). */
+    fun retryOutbox(message: OutboxMessage) {
+        val process = processOutbox ?: return
+        viewModelScope.launch { process.send(message) }
+    }
+
+    /** Deletes a queued send without ever attempting it. */
+    fun deleteOutbox(message: OutboxMessage) {
+        val remove = deleteOutbox ?: return
+        viewModelScope.launch { remove(message.id) }
     }
 
     companion object {
@@ -265,6 +315,7 @@ class InboxViewModel(
         if (_state.value.refreshing) return
         // A reload would otherwise bring a swiped-away row straight back from the server.
         commitPendingDelete()
+        processOutbox?.let { process -> viewModelScope.launch { process.processAll() } }
         _state.update { it.copy(refreshing = true, errorMessage = null) }
         // The drawer's counts are as stale as the list is, so a refresh reloads both.
         loadFolders()
@@ -326,6 +377,23 @@ class InboxViewModel(
     fun selectFolder(folder: Folder) {
         if (folder.id == _state.value.currentFolder.id && _state.value.currentLabel == null) return
         commitPendingDelete()
+        if (folder.id == SystemFolders.OUTBOX) {
+            // Client-only folder: its rows come from Room, never the network.
+            _state.update {
+                it.copy(
+                    currentFolder = folder,
+                    currentLabel = null,
+                    emails = emptyList(),
+                    totalCount = it.outbox.size,
+                    page = 1,
+                    loading = false,
+                    errorMessage = null,
+                    selectionMode = false,
+                    selectedEmailIds = emptySet(),
+                )
+            }
+            return
+        }
         _state.update {
             it.copy(
                 currentFolder = folder,

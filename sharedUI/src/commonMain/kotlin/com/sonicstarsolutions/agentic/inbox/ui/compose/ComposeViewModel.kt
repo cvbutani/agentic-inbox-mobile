@@ -7,11 +7,15 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
 import com.sonicstarsolutions.agentic.inbox.domain.model.Contact
 import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
+import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxKind
+import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.ScheduleKind
 import com.sonicstarsolutions.agentic.inbox.domain.model.displayName
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteEmailUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.EnqueueOutboxMessageUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ForwardEmailUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.isQueueableSendFailure
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ScheduleEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SearchContactsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetDraftUseCase
@@ -77,6 +81,8 @@ data class ComposeUiState(
     val sending: Boolean = false,
     val errorMessage: String? = null,
     val sent: Boolean = false,
+    /** True when the send failed offline/5xx and was saved to the Outbox instead of erroring. */
+    val queued: Boolean = false,
     /** Files to send with this message. Not persisted with drafts (v1 limitation): a resumed
      * draft that silently lost its files would be worse than re-attaching. */
     val attachments: List<ComposeAttachment> = emptyList(),
@@ -104,6 +110,8 @@ class ComposeViewModel(
     private val saveDraftUseCase: SaveDraftUseCase,
     private val getDraftUseCase: GetDraftUseCase,
     private val deleteDraftUseCase: DeleteDraftUseCase,
+    /** Queues a failed offline/5xx send; null in tests that do not exercise the Outbox. */
+    private val enqueueOutbox: EnqueueOutboxMessageUseCase? = null,
     private val getMailboxes: GetMailboxesUseCase,
     private val lastSenderStore: LastSenderStore,
     private val readAttachment: ReadAttachmentUseCase,
@@ -122,6 +130,7 @@ class ComposeViewModel(
      * the sending mailbox is chosen from this domain's mailboxes. */
     private val domain: String? = null,
     private val newDraftId: () -> String = { Uuid.random().toString() },
+    private val newIdempotencyKey: () -> String = { Uuid.random().toString() },
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : ViewModel() {
 
@@ -526,16 +535,45 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         beginSending()
         viewModelScope.launch {
             val request = buildRequest(toList)
+            // Reused if this attempt has to be queued, so a retry cannot deliver twice.
+            val idempotencyKey = newIdempotencyKey()
             val result = when (mode) {
-                ComposeMode.NEW -> sendEmailUseCase(currentMailboxId, request)
-                ComposeMode.REPLY, ComposeMode.REPLY_ALL -> replyEmailUseCase(currentMailboxId, emailId!!, request)
-                ComposeMode.FORWARD -> forwardEmailUseCase(currentMailboxId, emailId!!, request)
+                ComposeMode.NEW -> sendEmailUseCase(currentMailboxId, request, idempotencyKey)
+                ComposeMode.REPLY, ComposeMode.REPLY_ALL -> replyEmailUseCase(currentMailboxId, emailId!!, request, idempotencyKey)
+                ComposeMode.FORWARD -> forwardEmailUseCase(currentMailboxId, emailId!!, request, idempotencyKey)
                 // The draft's own inReplyTo (not emailId, which is the draft's own id) decides the
-                // path — the server derives correct threading headers from whatever message that
+                // path - the server derives correct threading headers from whatever message that
                 // id points to, matching workers/routes/reply-forward.ts in cloudflare/agentic-inbox.
                 ComposeMode.EDIT_DRAFT -> editDraftInReplyTo
-                    ?.let { originalEmailId -> replyEmailUseCase(currentMailboxId, originalEmailId, request) }
-                    ?: sendEmailUseCase(currentMailboxId, request)
+                    ?.let { originalEmailId -> replyEmailUseCase(currentMailboxId, originalEmailId, request, idempotencyKey) }
+                    ?: sendEmailUseCase(currentMailboxId, request, idempotencyKey)
+            }
+            val failure = result.exceptionOrNull()
+            if (failure != null && enqueueOutbox != null && failure.isQueueableSendFailure()) {
+                val (kind, originalId) = when (mode) {
+                    ComposeMode.NEW -> OutboxKind.SEND to null
+                    ComposeMode.REPLY, ComposeMode.REPLY_ALL -> OutboxKind.REPLY to emailId
+                    ComposeMode.FORWARD -> OutboxKind.FORWARD to emailId
+                    ComposeMode.EDIT_DRAFT -> if (editDraftInReplyTo != null) OutboxKind.REPLY to editDraftInReplyTo else OutboxKind.SEND to null
+                }
+                enqueueOutbox(
+                    OutboxMessage(
+                        id = idempotencyKey,
+                        mailboxId = currentMailboxId,
+                        kind = kind,
+                        originalEmailId = originalId,
+                        request = request,
+                        idempotencyKey = idempotencyKey,
+                        createdAt = now(),
+                        sourceDraftId = _state.value.draftId,
+                        lastError = failure.message ?: failure::class.simpleName,
+                    ),
+                )
+                // The message now lives in the Outbox; its composer draft has served its purpose.
+                _state.value.draftId?.let { deleteDraftUseCase(it) }
+                if (domain != null && currentMailboxId.isNotBlank()) lastSenderStore.remember(domain, currentMailboxId)
+                _state.update { it.copy(sending = false, sent = true, queued = true, draftId = null) }
+                return@launch
             }
             finishSending(result, failureFallback = "Failed to send")
         }

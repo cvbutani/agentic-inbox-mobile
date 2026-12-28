@@ -56,9 +56,9 @@ interface EmailRepository {
     suspend fun setStarred(mailboxId: String, emailId: String, starred: Boolean): Result<Unit>
     suspend fun markThreadRead(mailboxId: String, threadId: String): Result<Unit>
 
-    suspend fun sendEmail(mailboxId: String, request: ComposeEmailRequest): Result<Unit>
-    suspend fun replyEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit>
-    suspend fun forwardEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit>
+    suspend fun sendEmail(mailboxId: String, request: ComposeEmailRequest, idempotencyKey: String? = null): Result<Unit>
+    suspend fun replyEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest, idempotencyKey: String? = null): Result<Unit>
+    suspend fun forwardEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest, idempotencyKey: String? = null): Result<Unit>
 
     /**
      * Applies an action taken outside the list (from a notification) to the locally cached rows, so

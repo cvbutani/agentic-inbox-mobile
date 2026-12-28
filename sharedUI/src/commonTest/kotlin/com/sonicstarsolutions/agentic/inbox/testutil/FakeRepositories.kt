@@ -267,9 +267,9 @@ class FakeEmailRepository(
     data class SetReadCall(val mailboxId: String, val emailId: String, val read: Boolean)
     data class SetStarredCall(val mailboxId: String, val emailId: String, val starred: Boolean)
     data class MarkThreadReadCall(val mailboxId: String, val threadId: String)
-    data class SendCall(val mailboxId: String, val request: ComposeEmailRequest)
-    data class ReplyCall(val mailboxId: String, val emailId: String, val request: ComposeEmailRequest)
-    data class ForwardCall(val mailboxId: String, val emailId: String, val request: ComposeEmailRequest)
+    data class SendCall(val mailboxId: String, val request: ComposeEmailRequest, val idempotencyKey: String? = null)
+    data class ReplyCall(val mailboxId: String, val emailId: String, val request: ComposeEmailRequest, val idempotencyKey: String? = null)
+    data class ForwardCall(val mailboxId: String, val emailId: String, val request: ComposeEmailRequest, val idempotencyKey: String? = null)
 
     val calls = mutableListOf<Call>()
     val searchCalls = mutableListOf<SearchCall>()
@@ -368,20 +368,20 @@ class FakeEmailRepository(
         return markThreadReadResult
     }
 
-    override suspend fun sendEmail(mailboxId: String, request: ComposeEmailRequest): Result<Unit> {
-        sendCalls += SendCall(mailboxId, request)
+    override suspend fun sendEmail(mailboxId: String, request: ComposeEmailRequest, idempotencyKey: String?): Result<Unit> {
+        sendCalls += SendCall(mailboxId, request, idempotencyKey)
         sendGate?.await()
         return sendResult
     }
 
-    override suspend fun replyEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit> {
-        replyCalls += ReplyCall(mailboxId, emailId, request)
+    override suspend fun replyEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest, idempotencyKey: String?): Result<Unit> {
+        replyCalls += ReplyCall(mailboxId, emailId, request, idempotencyKey)
         sendGate?.await()
         return replyResult
     }
 
-    override suspend fun forwardEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit> {
-        forwardCalls += ForwardCall(mailboxId, emailId, request)
+    override suspend fun forwardEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest, idempotencyKey: String?): Result<Unit> {
+        forwardCalls += ForwardCall(mailboxId, emailId, request, idempotencyKey)
         sendGate?.await()
         return forwardResult
     }
