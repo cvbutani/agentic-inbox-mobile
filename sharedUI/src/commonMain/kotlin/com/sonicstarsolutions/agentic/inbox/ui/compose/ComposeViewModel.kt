@@ -565,7 +565,7 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
                         request = request,
                         idempotencyKey = idempotencyKey,
                         createdAt = now(),
-                        sourceDraftId = if (mode == ComposeMode.EDIT_DRAFT) _state.value.draftId ?: emailId else _state.value.draftId,
+                        sourceDraftId = if (mode == ComposeMode.EDIT_DRAFT) emailId else null,
                         lastError = failure.message ?: failure::class.simpleName,
                     ),
                 )

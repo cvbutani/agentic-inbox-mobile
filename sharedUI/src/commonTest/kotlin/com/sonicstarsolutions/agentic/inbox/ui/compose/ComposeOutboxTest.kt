@@ -231,7 +231,7 @@ class ComposeOutboxTest {
     }
 
     @Test
-    fun `queuing removes the composer draft and records its id for cleanup`() = runTest {
+    fun `queuing removes the local composer draft without marking it for server deletion`() = runTest {
         val drafts = FakeDraftRepository(
             initial = listOf(
                 Draft(
@@ -258,7 +258,7 @@ class ComposeOutboxTest {
         viewModel.send()
 
         val queued = outbox.getAll().single()
-        assertEquals("draft-1", queued.sourceDraftId)
+        assertNull(queued.sourceDraftId, "a local draft id must never be sent to the server delete endpoint")
         assertNull(drafts.get("draft-1"))
         assertNull(viewModel.state.value.draftId)
     }
