@@ -184,7 +184,7 @@ fun InboxScreen(
         // Truncated so the snackbar stays one glanceable line even for long subjects.
         val subject = pending.email.subject.let { if (it.length > 30) it.take(30) + "…" else it }
         val result = snackbarHostState.showSnackbar(
-            message = "Deleted \"$subject\"",
+            message = "${if (pending.archive) "Archived" else "Deleted"} \"$subject\"",
             actionLabel = "Undo",
             withDismissAction = false,
             duration = SnackbarDuration.Short,
