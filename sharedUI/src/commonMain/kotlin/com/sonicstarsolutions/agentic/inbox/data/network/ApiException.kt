@@ -7,12 +7,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 /**
  * A 400 (rejected request), 409 (conflict), 422 (failed IMAP sign-in), 429 (rate limited) or 502
@@ -99,8 +101,8 @@ suspend fun mapApiError(t: Throwable): Throwable {
         )
 
         else -> {
-            val retryAfter = parseRetryAfter(t.response.headers[HttpHeaders.RetryAfter])
             val nowMillis = Clock.System.now().toEpochMilliseconds()
+            val retryAfter = parseRetryAfter(t.response.headers[HttpHeaders.RetryAfter], nowMillis)
             val message = serverMessage ?: when {
                 retryAfter.seconds != null -> "Too many requests — please try again in ${retryAfter.seconds} seconds"
                 retryAfter.atEpochMillis != null -> {
@@ -124,13 +126,13 @@ suspend fun mapApiError(t: Throwable): Throwable {
     }
 }
 
-private data class RetryAfter(val seconds: Int? = null, val atEpochMillis: Long? = null)
+internal data class RetryAfterInfo(val seconds: Int? = null, val atEpochMillis: Long? = null)
 
-private fun parseRetryAfter(raw: String?): RetryAfter {
+internal fun parseRetryAfter(raw: String?, nowMillis: Long): RetryAfterInfo {
     val value = raw?.trim().orEmpty()
-    if (value.isEmpty()) return RetryAfter()
-    value.toIntOrNull()?.let { seconds -> return RetryAfter(seconds = seconds.takeIf { it >= 0 }) }
-    return RetryAfter(atEpochMillis = parseHttpDate(value))
+    if (value.isEmpty()) return RetryAfterInfo()
+    value.toIntOrNull()?.let { seconds -> return RetryAfterInfo(seconds = seconds.takeIf { it >= 0 }) }
+    return RetryAfterInfo(atEpochMillis = parseHttpDate(value, nowMillis))
 }
 
 private val IMF_FIXDATE = Regex("""^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{2}) ([A-Z][a-z]{2}) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$""")
@@ -143,7 +145,7 @@ private val MONTHS = mapOf(
 )
 
 /** Parses the three HTTP-date formats RFC 7231 allows in Retry-After. */
-private fun parseHttpDate(value: String): Long? {
+private fun parseHttpDate(value: String, nowMillis: Long): Long? {
     IMF_FIXDATE.matchEntire(value)?.let { m ->
         return httpDateMillis(
             year = m.groupValues[3].toInt(),
@@ -157,7 +159,7 @@ private fun parseHttpDate(value: String): Long? {
     RFC850_DATE.matchEntire(value)?.let { m ->
         val twoDigitYear = m.groupValues[3].toInt()
         return httpDateMillis(
-            year = if (twoDigitYear <= 69) 2000 + twoDigitYear else 1900 + twoDigitYear,
+            year = expandRfc850Year(twoDigitYear, nowMillis),
             month = m.groupValues[2],
             day = m.groupValues[1].toInt(),
             hour = m.groupValues[4].toInt(),
@@ -176,6 +178,17 @@ private fun parseHttpDate(value: String): Long? {
         )
     }
     return null
+}
+
+/**
+ * RFC 7231's two-digit-year expansion for obsolete RFC 850 dates: pick the most recent year with
+ * that suffix that is no more than fifty years in the future. In 2026, "94" means 1994 while
+ * "70" means 2070, not 1970.
+ */
+internal fun expandRfc850Year(twoDigitYear: Int, nowMillis: Long): Int {
+    val nowYear = Instant.fromEpochMilliseconds(nowMillis).toLocalDateTime(TimeZone.UTC).year
+    val candidate = 2000 + twoDigitYear
+    return if (candidate > nowYear + 50) candidate - 100 else candidate
 }
 
 private fun httpDateMillis(year: Int, month: String, day: Int, hour: Int, minute: Int, second: Int): Long? {
