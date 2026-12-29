@@ -168,7 +168,17 @@ class FakeDraftDao : DraftDao {
 
     override suspend fun markSynced(id: String, updatedAt: Long) {
         rows.value = rows.value.map { row ->
-            if (row.id == id && row.updatedAt == updatedAt) row.copy(pendingSync = false, serverSynced = true) else row
+            if (row.id == id && row.updatedAt == updatedAt) {
+                row.copy(pendingSync = false, serverSynced = true, syncConflict = false)
+            } else {
+                row
+            }
+        }
+    }
+
+    override suspend fun markSyncConflict(id: String, updatedAt: Long) {
+        rows.value = rows.value.map { row ->
+            if (row.id == id && row.updatedAt == updatedAt) row.copy(pendingSync = false, syncConflict = true) else row
         }
     }
 

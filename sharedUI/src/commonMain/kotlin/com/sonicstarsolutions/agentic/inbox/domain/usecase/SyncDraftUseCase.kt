@@ -70,6 +70,8 @@ class SyncDraftUseCase(
             // were never saved locally (and so have no row to say which mailbox they belong to).
             val resolvedMailbox = draft?.mailboxId?.takeIf { it.isNotBlank() } ?: mailboxId
             if (draft != null) drafts.delete(draftId)
+            // A conflicted draft's server id now belongs to a non-draft message; never DELETE it.
+            if (draft?.syncConflict == true) return@withLock null
             if (resolvedMailbox != null) {
                 drafts.queueDeletion(resolvedMailbox, draftId)
                 PendingDraftDeletion(resolvedMailbox, draftId)
@@ -106,6 +108,7 @@ class SyncDraftUseCase(
             when {
                 drafts.isDeletionQueued(draft.id) || current == null -> false
                 current.updatedAt > draft.updatedAt -> false
+                current.syncConflict -> false
                 else -> true
             }
         }
@@ -117,6 +120,10 @@ class SyncDraftUseCase(
         }
         if (result.isSuccess) {
             localMutex.withLock { drafts.markSynced(draft.id, draft.updatedAt) }
+        } else if (draft.serverSynced && result.exceptionOrNull()?.isDraftConflict() == true) {
+            // The id now belongs to a message that is no longer a draft (e.g. sent from web).
+            // Keep the local copy as a terminal conflict instead of retrying forever.
+            localMutex.withLock { drafts.markSyncConflict(draft.id, draft.updatedAt) }
         }
         return result
     }
@@ -133,5 +140,11 @@ class SyncDraftUseCase(
 private fun Throwable.isDraftDeleteNotFound(): Boolean = when (this) {
     is ApiException -> status == 404
     is ResponseException -> response.status.value == 404
+    else -> false
+}
+
+private fun Throwable.isDraftConflict(): Boolean = when (this) {
+    is ApiException -> status == 409
+    is ResponseException -> response.status.value == 409
     else -> false
 }

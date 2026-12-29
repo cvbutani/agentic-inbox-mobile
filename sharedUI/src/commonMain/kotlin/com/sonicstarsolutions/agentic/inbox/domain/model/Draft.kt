@@ -35,6 +35,12 @@ data class Draft(
     val serverSynced: Boolean = false,
     /** True while local changes have not reached the server yet (offline outbox). */
     val pendingSync: Boolean = false,
+    /**
+     * True when the server rejected an update because this id is no longer a draft (409, e.g.
+     * it was sent from another client). The local copy is kept and no longer retried/deleted
+     * against the server until the user edits it again.
+     */
+    val syncConflict: Boolean = false,
 ) {
     /** A draft with nothing in it isn't worth keeping - the composer deletes rather than saves
      * these, so closing an untouched composer doesn't litter the Drafts folder. */

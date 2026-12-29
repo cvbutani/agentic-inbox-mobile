@@ -247,7 +247,7 @@ class ComposeViewModel(
      * Offline or deleted-on-server keeps the cached row (a later save recreates it on 404).
      */
     private suspend fun refreshSyncedDraft(draft: Draft): Draft {
-        if (!draft.serverSynced || draft.pendingSync) return draft
+        if (!draft.serverSynced || draft.pendingSync || draft.syncConflict) return draft
         val remote = getThread(draft.mailboxId.ifBlank { currentMailboxId }, draft.id, null).getOrNull()
             ?.firstOrNull { it.id == draft.id }
             ?: return draft

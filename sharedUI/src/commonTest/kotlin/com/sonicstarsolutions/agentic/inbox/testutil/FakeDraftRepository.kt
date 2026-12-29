@@ -38,18 +38,30 @@ class FakeDraftRepository(
     }
 
     val markSyncedCalls = mutableListOf<Pair<String, Long>>()
+    val markConflictCalls = mutableListOf<Pair<String, Long>>()
 
     override suspend fun pendingForMailbox(mailboxId: String): List<Draft> =
-        rows.value.filter { it.mailboxId == mailboxId && it.pendingSync }.sortedBy { it.updatedAt }
+        rows.value.filter { it.mailboxId == mailboxId && it.pendingSync && !it.syncConflict }.sortedBy { it.updatedAt }
 
     override suspend fun pendingForSync(): List<Draft> =
-        rows.value.filter { it.pendingSync }.sortedBy { it.updatedAt }
+        rows.value.filter { it.pendingSync && !it.syncConflict }.sortedBy { it.updatedAt }
 
     override suspend fun markSynced(id: String, updatedAt: Long) {
         markSyncedCalls += id to updatedAt
         rows.value = rows.value.map { draft ->
             if (draft.id == id && draft.updatedAt <= updatedAt) {
-                draft.copy(pendingSync = false, serverSynced = true)
+                draft.copy(pendingSync = false, serverSynced = true, syncConflict = false)
+            } else {
+                draft
+            }
+        }
+    }
+
+    override suspend fun markSyncConflict(id: String, updatedAt: Long) {
+        markConflictCalls += id to updatedAt
+        rows.value = rows.value.map { draft ->
+            if (draft.id == id && draft.updatedAt == updatedAt) {
+                draft.copy(pendingSync = false, syncConflict = true)
             } else {
                 draft
             }

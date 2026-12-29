@@ -449,7 +449,28 @@ class DemoDraftRepository : DraftRepository {
     }
     override suspend fun pendingForMailbox(mailboxId: String): List<Draft> = emptyList()
     override suspend fun pendingForSync(): List<Draft> = emptyList()
-    override suspend fun markSynced(id: String, updatedAt: Long) {}
+    override suspend fun markSynced(id: String, updatedAt: Long) {
+        demoDrafts.update { list ->
+            list.map {
+                if (it.id == id && it.updatedAt <= updatedAt) {
+                    it.copy(pendingSync = false, serverSynced = true, syncConflict = false)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+    override suspend fun markSyncConflict(id: String, updatedAt: Long) {
+        demoDrafts.update { list ->
+            list.map {
+                if (it.id == id && it.updatedAt == updatedAt) {
+                    it.copy(pendingSync = false, syncConflict = true)
+                } else {
+                    it
+                }
+            }
+        }
+    }
     private val deletions = mutableListOf<PendingDraftDeletion>()
     override suspend fun queueDeletion(mailboxId: String, draftId: String) {
         if (deletions.none { it.draftId == draftId }) deletions += PendingDraftDeletion(mailboxId, draftId)

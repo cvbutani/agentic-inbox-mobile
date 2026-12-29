@@ -24,6 +24,9 @@ interface DraftRepository {
     /** Clears pending state only when the row still has [updatedAt] (not edited while in flight). */
     suspend fun markSynced(id: String, updatedAt: Long)
 
+    /** Marks a row whose server id is no longer a draft (409) as a terminal local conflict. */
+    suspend fun markSyncConflict(id: String, updatedAt: Long)
+
     /** Records a server draft delete (tombstone) that may need retrying after a failure. */
     suspend fun queueDeletion(mailboxId: String, draftId: String)
 

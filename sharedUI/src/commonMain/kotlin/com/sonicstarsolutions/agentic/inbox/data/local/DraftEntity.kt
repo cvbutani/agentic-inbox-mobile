@@ -1,10 +1,11 @@
 package com.sonicstarsolutions.agentic.inbox.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * Unlike [EmailEntity], this table is not a cache — it's the only copy of the data (see
+ * Unlike [EmailEntity], this table is not a cache - it's the only copy of the data (see
  * [com.sonicstarsolutions.agentic.inbox.domain.model.Draft]). It must never be dropped by a
  * destructive migration.
  */
@@ -25,7 +26,9 @@ data class DraftEntity(
      * null only for a row saved before attachments were persisted. */
     val attachmentsJson: String?,
     /** True once the server has accepted this id as a draft. */
-    val serverSynced: Boolean,
+    @ColumnInfo(defaultValue = "0") val serverSynced: Boolean,
     /** True while local changes have not reached the server yet. */
-    val pendingSync: Boolean,
+    @ColumnInfo(defaultValue = "1") val pendingSync: Boolean,
+    /** True when the server id no longer refers to a draft (e.g. it was sent elsewhere). */
+    @ColumnInfo(defaultValue = "0") val syncConflict: Boolean,
 )

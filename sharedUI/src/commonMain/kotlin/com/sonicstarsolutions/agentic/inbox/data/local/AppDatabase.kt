@@ -135,6 +135,7 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE `drafts` ADD COLUMN `serverSynced` INTEGER NOT NULL DEFAULT 0")
         connection.execSQL("ALTER TABLE `drafts` ADD COLUMN `pendingSync` INTEGER NOT NULL DEFAULT 1")
+        connection.execSQL("ALTER TABLE `drafts` ADD COLUMN `syncConflict` INTEGER NOT NULL DEFAULT 0")
         connection.execSQL(
             "CREATE TABLE IF NOT EXISTS `draft_deletions` (" +
                 "`draftId` TEXT NOT NULL, " +
@@ -160,7 +161,7 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
         connection.execSQL(
             "UPDATE OR REPLACE `drafts` " +
                 "SET `id` = `originalEmailId`, `originalEmailId` = NULL, " +
-                "`serverSynced` = 1, `pendingSync` = 1 " +
+                "`serverSynced` = 1, `pendingSync` = 1, `syncConflict` = 0 " +
                 "WHERE `mode` = 'EDIT_DRAFT' AND `originalEmailId` IS NOT NULL AND `originalEmailId` != `id`",
         )
     }

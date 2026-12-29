@@ -236,6 +236,28 @@ class SyncDraftUseCaseTest {
     }
 
     @Test
+    fun `a 409 on update stops retrying and keeps the draft as a local conflict`() = runTest {
+        val drafts = FakeDraftRepository(initial = listOf(draft(serverSynced = true, pendingSync = true)))
+        val remote = FakeDraftSyncRepository().apply {
+            updateResult = { Result.failure(ApiException(409, "That id belongs to a message that is not a draft")) }
+        }
+        val sync = SyncDraftUseCase(drafts, remote)
+
+        val result = sync.saveAndSync(drafts.get("d1")!!)
+
+        assertTrue(result.isFailure)
+        val stored = drafts.get("d1")!!
+        assertTrue(stored.syncConflict)
+        assertFalse(stored.pendingSync)
+        sync.syncAllPending()
+        assertEquals(1, remote.updateCalls.size, "conflicted draft must not be retried")
+
+        DeleteDraftUseCase(drafts, sync)("d1", "mb1")
+        assertNull(drafts.get("d1"))
+        assertTrue(remote.deleteCalls.isEmpty(), "must not DELETE the server message now using the id")
+    }
+
+    @Test
     fun `a fresh save clears an offline discard tombstone instead of being dropped`() = runTest {
         val drafts = FakeDraftRepository(initial = listOf(draft(serverSynced = true, pendingSync = false)))
         val remote = FakeDraftSyncRepository().apply {

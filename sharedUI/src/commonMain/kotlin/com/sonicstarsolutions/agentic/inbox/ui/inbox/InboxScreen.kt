@@ -1311,6 +1311,7 @@ private fun DraftListItem(
                 overflow = TextOverflow.Ellipsis,
             )
             val syncLabel = when {
+                draft.syncConflict -> "Changed on server - kept on this device"
                 !draft.pendingSync -> null
                 draft.attachments.isNotEmpty() -> "Stored on this device - attachments don't sync yet"
                 else -> "Waiting to sync"

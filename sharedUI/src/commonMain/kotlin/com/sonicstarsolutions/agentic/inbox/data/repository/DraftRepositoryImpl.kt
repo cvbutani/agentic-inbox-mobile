@@ -42,6 +42,8 @@ class DraftRepositoryImpl(
 
     override suspend fun markSynced(id: String, updatedAt: Long) = draftDao.markSynced(id, updatedAt)
 
+    override suspend fun markSyncConflict(id: String, updatedAt: Long) = draftDao.markSyncConflict(id, updatedAt)
+
     override suspend fun queueDeletion(mailboxId: String, draftId: String) =
         deletionDao.upsert(DraftDeletionEntity(draftId = draftId, mailboxId = mailboxId))
 
@@ -103,6 +105,7 @@ private fun Draft.toEntity(): DraftEntity = DraftEntity(
     attachmentsJson = encodeAttachments(attachments),
     serverSynced = serverSynced,
     pendingSync = pendingSync,
+    syncConflict = syncConflict,
 )
 
 private fun DraftEntity.toDomain(): Draft = Draft(
@@ -121,4 +124,5 @@ private fun DraftEntity.toDomain(): Draft = Draft(
     attachmentsPersisted = attachmentsJson != null,
     serverSynced = serverSynced,
     pendingSync = pendingSync,
+    syncConflict = syncConflict,
 )
