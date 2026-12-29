@@ -248,7 +248,7 @@ class ComposeViewModel(
      */
     private suspend fun refreshSyncedDraft(draft: Draft): Draft {
         if (!draft.serverSynced || draft.pendingSync) return draft
-        val remote = getThread(currentMailboxId, draft.id, null).getOrNull()
+        val remote = getThread(draft.mailboxId.ifBlank { currentMailboxId }, draft.id, null).getOrNull()
             ?.firstOrNull { it.id == draft.id }
             ?: return draft
         val refreshed = draft.copy(
@@ -665,7 +665,9 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
                     // recreate the draft. EDIT_DRAFT's server row is cleaned by the Outbox after
                     // send succeeds, so don't touch it when there was no local draft row.
                     draftAbandoned = true
-                    _state.value.draftId?.let { deleteDraftSafely(it, serverRowHandledElsewhere = true) }
+                    _state.value.draftId?.let {
+                        deleteDraftSafely(it, serverRowHandledElsewhere = mode == ComposeMode.EDIT_DRAFT)
+                    }
                     serverDraftExists = false
                     if (domain != null && currentMailboxId.isNotBlank()) lastSenderStore.remember(domain, currentMailboxId)
                     _state.update { it.copy(sending = false, sent = true, queued = true, draftId = null) }
@@ -743,13 +745,13 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
      */
     private suspend fun deleteDraftSafely(id: String, serverRowHandledElsewhere: Boolean = false) {
         try {
-            if (syncDraft != null) {
+            if (serverRowHandledElsewhere) {
+                deleteDraftUseCase.deleteLocalOnly(id)
+            } else if (syncDraft != null) {
                 deleteDraftUseCase(id, currentMailboxId)
             } else {
                 deleteDraftUseCase(id)
-                if (!serverRowHandledElsewhere && mode == ComposeMode.EDIT_DRAFT) {
-                    deleteEmailUseCase(currentMailboxId, id)
-                }
+                if (mode == ComposeMode.EDIT_DRAFT) deleteEmailUseCase(currentMailboxId, id)
             }
         } catch (e: CancellationException) {
             throw e

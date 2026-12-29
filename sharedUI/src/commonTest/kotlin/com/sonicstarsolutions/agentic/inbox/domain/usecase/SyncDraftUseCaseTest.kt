@@ -230,6 +230,20 @@ class SyncDraftUseCaseTest {
     }
 
     @Test
+    fun `deleteLocalOnly removes the row without a tombstone or server delete`() = runTest {
+        val drafts = FakeDraftRepository(initial = listOf(draft(serverSynced = true)))
+        val remote = FakeDraftSyncRepository()
+        val sync = SyncDraftUseCase(drafts, remote)
+        val delete = DeleteDraftUseCase(drafts, sync)
+
+        delete.deleteLocalOnly("d1")
+
+        assertNull(drafts.get("d1"))
+        assertTrue(remote.deleteCalls.isEmpty())
+        assertTrue(drafts.pendingDeletions("mb1").isEmpty())
+    }
+
+    @Test
     fun `delete waits for an in-flight create and then removes the server draft`() = runTest {
         val drafts = FakeDraftRepository(initial = listOf(draft()))
         val gate = CompletableDeferred<Unit>()

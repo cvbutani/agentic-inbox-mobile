@@ -18,4 +18,13 @@ class DeleteDraftUseCase(
             repository.delete(id)
         }
     }
+
+    /** Removes only the local row; the server copy is left untouched (Outbox owns its cleanup). */
+    suspend fun deleteLocalOnly(id: String) {
+        if (sync != null) {
+            sync.deleteLocal(id)
+        } else {
+            repository.delete(id)
+        }
+    }
 }

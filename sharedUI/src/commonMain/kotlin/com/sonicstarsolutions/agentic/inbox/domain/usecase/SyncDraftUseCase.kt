@@ -47,6 +47,14 @@ class SyncDraftUseCase(
     }
 
     /**
+     * Deletes only the local Room row, without a tombstone or server delete. Used when an Outbox
+     * send owns the server draft row and will clean it up only after the message actually sends.
+     */
+    suspend fun deleteLocal(draftId: String) {
+        localMutex.withLock { drafts.delete(draftId) }
+    }
+
+    /**
      * Deletes [draftId] locally and on the server. The local row and tombstone are updated before
      * waiting for any in-flight push; the tombstone is cleared only after the server confirms the
      * delete (or says 404). A failed delete stays queued for retry.

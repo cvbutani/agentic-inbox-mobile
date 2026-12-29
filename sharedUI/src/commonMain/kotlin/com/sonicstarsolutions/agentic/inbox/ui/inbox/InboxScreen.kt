@@ -1310,9 +1310,14 @@ private fun DraftListItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (draft.pendingSync) {
+            val syncLabel = when {
+                !draft.pendingSync -> null
+                draft.attachments.isNotEmpty() -> "Stored on this device - attachments don't sync yet"
+                else -> "Waiting to sync"
+            }
+            syncLabel?.let { label ->
                 Text(
-                    text = "Waiting to sync",
+                    text = label,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

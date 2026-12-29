@@ -6,6 +6,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteEmailUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.EnqueueOutboxMessageUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ForwardEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxUseCase
@@ -25,8 +26,10 @@ import com.sonicstarsolutions.agentic.inbox.testutil.FakeDraftSyncRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeLastSenderStore
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeOutboxRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeScheduleRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeThreadRepository
+import io.ktor.utils.io.errors.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +91,7 @@ class ComposeDraftSyncTest {
         drafts: FakeDraftRepository,
         remote: FakeDraftSyncRepository,
         emailRepository: FakeEmailRepository = FakeEmailRepository(),
+        outboxRepository: FakeOutboxRepository? = null,
         threadRepository: FakeThreadRepository = FakeThreadRepository(),
         newDraftId: () -> String = { "draft-1" },
         clock: (() -> Long)? = null,
@@ -112,6 +116,7 @@ class ComposeDraftSyncTest {
             saveDraftUseCase = SaveDraftUseCase(drafts),
             getDraftUseCase = GetDraftUseCase(drafts),
             deleteDraftUseCase = DeleteDraftUseCase(drafts, sync),
+            enqueueOutbox = outboxRepository?.let { EnqueueOutboxMessageUseCase(it) },
             syncDraft = sync,
             getMailboxes = GetMailboxesUseCase(FakeMailboxRepository()),
             lastSenderStore = FakeLastSenderStore(),
@@ -193,7 +198,7 @@ class ComposeDraftSyncTest {
     fun `reopening a synced draft refreshes it from the server so web edits are not overwritten`() = runTest {
         val stale = Draft(
             id = "d1",
-            mailboxId = "mb1",
+            mailboxId = "mb2",
             to = "bob@example.dev",
             subject = "Old subject",
             body = "old body",
@@ -228,6 +233,7 @@ class ComposeDraftSyncTest {
         assertEquals("Web subject", viewModel.state.value.subject)
         assertEquals("carol@example.dev", viewModel.state.value.to)
         assertEquals("dave@example.dev", viewModel.state.value.cc)
+        assertEquals("mb2", threadRepository.calls.single().mailboxId)
         assertEquals("d1", threadRepository.calls.single().emailId)
         assertTrue(threadRepository.calls.single().threadId == null)
         val refreshed = drafts.get("d1")!!
@@ -244,6 +250,35 @@ class ComposeDraftSyncTest {
         assertEquals("web body + mobile edit", pushed.body)
         assertEquals("carol@example.dev", pushed.to)
         assertEquals("Web subject", pushed.subject)
+    }
+
+    @Test
+    fun `queuing an EDIT_DRAFT send offline leaves the server draft for outbox cleanup`() = runTest {
+        val drafts = FakeDraftRepository()
+        val remote = FakeDraftSyncRepository()
+        val emails = FakeEmailRepository(
+            sendResult = Result.failure(IOException("offline")),
+            replyResult = Result.failure(IOException("offline")),
+        )
+        val outbox = FakeOutboxRepository()
+        val viewModel = buildViewModel(
+            mode = ComposeMode.EDIT_DRAFT,
+            emailId = "server-draft-1",
+            threadId = "t1",
+            drafts = drafts,
+            remote = remote,
+            emailRepository = emails,
+            outboxRepository = outbox,
+            threadRepository = FakeThreadRepository(result = Result.success(listOf(draftMessage()))),
+        )
+        advanceUntilIdle()
+
+        viewModel.send()
+        advanceUntilIdle()
+
+        assertEquals("server-draft-1", outbox.getAll().single().sourceDraftId)
+        assertTrue(remote.deleteCalls.isEmpty(), "outbox owns the server draft cleanup after send succeeds")
+        assertTrue(drafts.pendingDeletions("mb1").isEmpty(), "no tombstone may be queued for an outbox-owned draft")
     }
 
     @Test
