@@ -382,6 +382,37 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun `retryOutbox Room failure shows the error instead of crashing`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage())).apply {
+            getThrows = RuntimeException("sqlite locked")
+        }
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        viewModel.retryOutbox(viewModel.state.value.outbox.single())
+        advanceUntilIdle()
+
+        assertEquals("sqlite locked", viewModel.state.value.errorMessage)
+        assertTrue(repository.sendCalls.isEmpty())
+    }
+
+    @Test
+    fun `deleteOutbox Room failure shows the error instead of crashing`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage())).apply {
+            deleteThrows = RuntimeException("sqlite full")
+        }
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        viewModel.deleteOutbox(viewModel.state.value.outbox.single())
+        advanceUntilIdle()
+
+        assertEquals("sqlite full", viewModel.state.value.errorMessage)
+    }
+
+    @Test
     fun `retrying a queued message sends it once and empties the outbox`() = runTest {
         val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
         val repository = FakeEmailRepository()

@@ -23,6 +23,12 @@ class FakeOutboxRepository(
     /** When set, [getAll] throws here to simulate a Room failure. */
     var getAllThrows: Exception? = null
 
+    /** When set, [get] throws here to simulate a Room failure during retry. */
+    var getThrows: Exception? = null
+
+    /** When set, [delete] throws here to simulate a Room failure during manual delete. */
+    var deleteThrows: Exception? = null
+
     override suspend fun enqueue(message: OutboxMessage) {
         enqueueThrows?.invoke()?.let { throw it }
         enqueued += message
@@ -37,9 +43,13 @@ class FakeOutboxRepository(
         return rows.value.toList()
     }
 
-    override suspend fun get(id: String): OutboxMessage? = rows.value.firstOrNull { it.id == id }
+    override suspend fun get(id: String): OutboxMessage? {
+        getThrows?.let { throw it }
+        return rows.value.firstOrNull { it.id == id }
+    }
 
     override suspend fun delete(id: String) {
+        deleteThrows?.let { throw it }
         deleted += id
         rows.value = rows.value.filterNot { it.id == id }
     }

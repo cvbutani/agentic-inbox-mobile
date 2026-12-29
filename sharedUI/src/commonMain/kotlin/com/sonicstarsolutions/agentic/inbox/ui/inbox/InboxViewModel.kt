@@ -259,12 +259,18 @@ class InboxViewModel(
     fun retryOutbox(message: OutboxMessage) {
         val process = processOutbox ?: return
         viewModelScope.launch {
-            val result = process.send(message)
-            if (result.isFailure) {
-                val failure = result.exceptionOrNull()
-                if (failure !is OutboxRetryPendingException) {
-                    _state.update { it.copy(errorMessage = failure?.message ?: failure?.let { it::class.simpleName } ?: "Retry failed") }
+            try {
+                val result = process.send(message)
+                if (result.isFailure) {
+                    val failure = result.exceptionOrNull()
+                    if (failure !is OutboxRetryPendingException) {
+                        _state.update { it.copy(errorMessage = failure?.message ?: failure?.let { it::class.simpleName } ?: "Retry failed") }
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(errorMessage = e.message ?: e::class.simpleName ?: "Retry failed") }
             }
         }
     }
@@ -272,7 +278,15 @@ class InboxViewModel(
     /** Deletes a queued send without ever attempting it. */
     fun deleteOutbox(message: OutboxMessage) {
         val remove = deleteOutbox ?: return
-        viewModelScope.launch { remove(message.id) }
+        viewModelScope.launch {
+            try {
+                remove(message.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(errorMessage = e.message ?: e::class.simpleName ?: "Failed to delete queued message") }
+            }
+        }
     }
 
     companion object {
