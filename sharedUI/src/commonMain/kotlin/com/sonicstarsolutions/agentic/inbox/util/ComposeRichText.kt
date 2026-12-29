@@ -316,7 +316,7 @@ object ComposeRichText {
                             .append(renderHtmlInline(node.children))
                             .append("</a>")
                     } else {
-                        append(renderPlainInline(node.children))
+                        append(renderHtmlInline(node.children))
                         append(" (").append(escapeHtml(node.url)).append(")")
                     }
                 }

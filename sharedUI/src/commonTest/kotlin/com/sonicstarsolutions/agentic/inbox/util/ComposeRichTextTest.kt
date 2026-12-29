@@ -85,6 +85,15 @@ class ComposeRichTextTest {
     }
 
     @Test
+    fun `looks-like-markup labels on unsafe links stay escaped`() {
+        val html = ComposeRichText.toHtml("[<b>](javascript:x)")
+
+        assertFalse(html.contains("<b>"), html)
+        assertTrue(html.contains("&lt;b&gt;"), html)
+        assertFalse(html.contains("<a "), html)
+    }
+
+    @Test
     fun `an html signature replaces the text signature block and keeps the separator`() {
         val source = "Hello\n\n-- \nAlex"
         val signatureHtml = "<b>Alex</b><script>alert(1)</script>"
