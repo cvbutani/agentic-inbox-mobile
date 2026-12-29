@@ -32,6 +32,7 @@ import com.sonicstarsolutions.agentic.inbox.util.EmailAddressUtils
 import com.sonicstarsolutions.agentic.inbox.util.HtmlTextExtractor
 import com.sonicstarsolutions.agentic.inbox.util.RecipientTokens
 import com.sonicstarsolutions.agentic.inbox.util.SendLater
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlin.time.Instant
 import kotlinx.coroutines.Job
@@ -573,6 +574,8 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
                             ),
                         )
                         true
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         enqueueFailure = e
                         println("[Compose] outbox enqueue failed: ${e.message ?: e::class.simpleName}")
@@ -653,6 +656,8 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
     private suspend fun deleteDraftSafely(id: String) {
         try {
             deleteDraftUseCase(id)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             println("[Compose] draft cleanup failed: ${e.message ?: e::class.simpleName}")
         }
