@@ -1,6 +1,9 @@
 package com.sonicstarsolutions.agentic.inbox.ui.compose
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.compose_error_attach_missing
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailAttachment
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteDraftUseCase
@@ -124,7 +127,10 @@ class ComposeForwardAttachmentsTest {
 
         val viewModel = buildViewModel(ComposeMode.FORWARD, attachments)
 
-        assertTrue("a.pdf" in assertNotNull(viewModel.state.value.errorMessage))
+        assertEquals(
+            UiMessage.Resource(Res.string.compose_error_attach_missing, listOf("a.pdf")),
+            viewModel.state.value.errorMessage,
+        )
     }
 
     @Test
@@ -157,7 +163,7 @@ class ComposeForwardAttachmentsTest {
         viewModel.send()
 
         assertEquals(false, viewModel.state.value.sent)
-        assertNotNull(viewModel.state.value.errorMessage)
+        assertTrue(viewModel.state.value.errorMessage != null)
 
         attachments.gate!!.complete(Unit)
         viewModel.send()

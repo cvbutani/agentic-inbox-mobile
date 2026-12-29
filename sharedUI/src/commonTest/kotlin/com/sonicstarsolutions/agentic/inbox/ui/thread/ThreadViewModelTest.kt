@@ -1,6 +1,10 @@
 package com.sonicstarsolutions.agentic.inbox.ui.thread
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.thread_snackbar_moved_to_spam
+import agentic_inbox.sharedui.generated.resources.thread_snackbar_sent
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailAttachment
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
@@ -161,7 +165,7 @@ class ThreadViewModelTest {
         val viewModel = buildViewModel(repository)
 
         assertFalse(viewModel.state.value.loading)
-        assertEquals("not found", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("not found"), viewModel.state.value.errorMessage)
         assertTrue(viewModel.state.value.messages.isEmpty())
     }
 
@@ -207,7 +211,7 @@ class ThreadViewModelTest {
 
         viewModel.openAttachment("e1", "a1")
 
-        assertEquals(ThreadActionResult.Failure("offline"), viewModel.state.value.actionResult)
+        assertEquals(ThreadActionResult.Failure(UiMessage.Text("offline")), viewModel.state.value.actionResult)
         assertTrue(viewModel.state.value.downloadingAttachmentIds.isEmpty())
     }
 
@@ -235,7 +239,7 @@ class ThreadViewModelTest {
     fun `retry after a failed load clears the error and loads the thread`() = runTest {
         val repository = FakeThreadRepository(result = Result.failure(RuntimeException("network down")))
         val viewModel = buildViewModel(repository)
-        assertEquals("network down", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("network down"), viewModel.state.value.errorMessage)
 
         repository.result = Result.success(listOf(detail("e1"), detail("e2")))
         viewModel.retry()
@@ -317,7 +321,7 @@ class ThreadViewModelTest {
 
         val result = viewModel.state.value.actionResult
         assertTrue(result is ThreadActionResult.Failure)
-        assertEquals("offline", result.message)
+        assertEquals(UiMessage.Text("offline"), result.message)
     }
 
     @Test
@@ -513,7 +517,7 @@ class ThreadViewModelTest {
         assertEquals(1, emailRepository.sendCalls.size)
         val result = viewModel.state.value.actionResult
         assertTrue(result is ThreadActionResult.Success)
-        assertEquals("Sent", result.message)
+        assertEquals(UiMessage.Resource(Res.string.thread_snackbar_sent), result.message)
         assertFalse(result.shouldNavigateBack)
         assertFalse(viewModel.state.value.actionInProgress)
     }
@@ -555,7 +559,7 @@ class ThreadViewModelTest {
 
         val result = viewModel.state.value.actionResult
         assertTrue(result is ThreadActionResult.Failure)
-        assertEquals("offline", result.message)
+        assertEquals(UiMessage.Text("offline"), result.message)
         assertTrue(emailRepository.deleteCalls.isEmpty())
     }
 
@@ -603,7 +607,7 @@ class ThreadViewModelTest {
         viewModel.markSpam()
 
         assertEquals(listOf(FakeEmailRepository.MoveCall("mb1", "e1", "spam")), emailRepository.moveCalls)
-        assertEquals(ThreadActionResult.Success("Moved to Spam", shouldNavigateBack = true), viewModel.state.value.actionResult)
+        assertEquals(ThreadActionResult.Success(UiMessage.Resource(Res.string.thread_snackbar_moved_to_spam), shouldNavigateBack = true), viewModel.state.value.actionResult)
     }
 
     @Test
@@ -614,7 +618,7 @@ class ThreadViewModelTest {
 
         viewModel.markSpam()
 
-        assertEquals(ThreadActionResult.Failure("offline"), viewModel.state.value.actionResult)
+        assertEquals(ThreadActionResult.Failure(UiMessage.Text("offline")), viewModel.state.value.actionResult)
         assertFalse(viewModel.state.value.actionInProgress)
     }
 

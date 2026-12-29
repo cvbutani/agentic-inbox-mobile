@@ -60,12 +60,50 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.action_add
+import agentic_inbox.sharedui.generated.resources.action_back
+import agentic_inbox.sharedui.generated.resources.action_cancel
+import agentic_inbox.sharedui.generated.resources.action_retry
+import agentic_inbox.sharedui.generated.resources.action_save
+import agentic_inbox.sharedui.generated.resources.import_mail
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_add_address
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_add_signature
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_aliases_description
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_auto_delete_description
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_default_for_domain
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_default_interval
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_delete_after
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_deletes_older_than
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_domain_default
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_domain_default_description
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_error_load
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_import_mail_supporting
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_keeps_forever
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_moving_in
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_name_label
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_notifications_disabled_hint
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_notifications_saved_hint
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_notify_me
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_remove_alias
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_section_aliases
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_section_auto_delete
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_section_display_name
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_section_signature
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_signature_label
+import agentic_inbox.sharedui.generated.resources.notifications_check_every
+import agentic_inbox.sharedui.generated.resources.notifications_title
+import agentic_inbox.sharedui.generated.resources.settings_title
 import com.sonicstarsolutions.agentic.inbox.domain.model.DEFAULT_RETENTION_DAYS
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
+import com.sonicstarsolutions.agentic.inbox.ui.asString
+import com.sonicstarsolutions.agentic.inbox.ui.asStringOrNull
 import com.sonicstarsolutions.agentic.inbox.ui.components.AppBarTitle
 import com.sonicstarsolutions.agentic.inbox.ui.components.InitialsAvatar
 import com.sonicstarsolutions.agentic.inbox.ui.components.StatusPane
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,8 +119,9 @@ fun MailboxSettingsScreen(
     val notifications by notificationsViewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    val messageText = state.message.asStringOrNull()
     LaunchedEffect(state.message) {
-        val message = state.message ?: return@LaunchedEffect
+        val message = messageText ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         viewModel.consumeMessage()
     }
@@ -91,10 +130,10 @@ fun MailboxSettingsScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { AppBarTitle("Settings") },
+                title = { AppBarTitle(safeStringResource(Res.string.settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = safeStringResource(Res.string.action_back))
                     }
                 },
             )
@@ -112,7 +151,7 @@ fun MailboxSettingsScreen(
                             Icon(Icons.Default.Save, contentDescription = null)
                         }
                     },
-                    text = { Text("Save") },
+                    text = { Text(safeStringResource(Res.string.action_save)) },
                 )
             }
         },
@@ -122,10 +161,10 @@ fun MailboxSettingsScreen(
 
             state.loadError != null -> StatusPane(
                 icon = Icons.Default.ErrorOutline,
-                title = "Couldn't load settings",
-                detail = state.loadError,
+                title = safeStringResource(Res.string.mailbox_settings_error_load),
+                detail = state.loadError.asStringOrNull(),
                 modifier = Modifier.padding(padding),
-                action = { TextButton(onClick = viewModel::retry) { Text("Retry") } },
+                action = { TextButton(onClick = viewModel::retry) { Text(safeStringResource(Res.string.action_retry)) } },
             )
 
             else -> Column(
@@ -138,21 +177,21 @@ fun MailboxSettingsScreen(
                     .padding(bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SectionLabel("Display name")
+                SectionLabel(safeStringResource(Res.string.mailbox_settings_section_display_name))
                 OutlinedTextField(
                     value = state.form.fromName,
                     onValueChange = viewModel::onFromNameChanged,
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Name shown on sent mail") },
+                    label = { Text(safeStringResource(Res.string.mailbox_settings_name_label)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                 )
 
                 // One divider in the screen: between the profile (name, signature) and the aliases.
                 Spacer(Modifier.height(8.dp))
-                SectionLabel("Signature")
+                SectionLabel(safeStringResource(Res.string.mailbox_settings_section_signature))
                 SwitchRow(
-                    label = "Add a signature to new messages",
+                    label = safeStringResource(Res.string.mailbox_settings_add_signature),
                     checked = state.form.signatureEnabled,
                     onCheckedChange = viewModel::onSignatureEnabledChanged,
                 )
@@ -165,7 +204,7 @@ fun MailboxSettingsScreen(
                         value = state.form.signatureText,
                         onValueChange = viewModel::onSignatureTextChanged,
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Signature") },
+                        label = { Text(safeStringResource(Res.string.mailbox_settings_signature_label)) },
                         minLines = 3,
                     )
                 }
@@ -199,7 +238,7 @@ fun MailboxSettingsScreen(
                 )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                SectionLabel("Moving in")
+                SectionLabel(safeStringResource(Res.string.mailbox_settings_moving_in))
                 ImportMailRow(onClick = onOpenImport)
             }
         }
@@ -218,9 +257,9 @@ private fun ImportMailRow(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = "Import mail", style = MaterialTheme.typography.bodyLarge)
+            Text(text = safeStringResource(Res.string.import_mail), style = MaterialTheme.typography.bodyLarge)
             Text(
-                text = "Copy mail from Gmail, iCloud, Yahoo or another IMAP account",
+                text = safeStringResource(Res.string.mailbox_settings_import_mail_supporting),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -294,42 +333,59 @@ private fun AutoDeleteSection(
     onMailboxChanged: (Int?) -> Unit,
     onDomainChosen: (Int) -> Unit,
 ) {
-    SectionLabel("Auto-delete")
+    SectionLabel(safeStringResource(Res.string.mailbox_settings_section_auto_delete))
     Text(
-        text = "Mail older than this is deleted permanently, in every folder except Drafts. " +
-            "Messages are removed once a day.",
+        text = safeStringResource(Res.string.mailbox_settings_auto_delete_description),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    val inherited = domainDays?.let { retentionLabel(it) } ?: retentionLabel(DEFAULT_RETENTION_DAYS)
+    val inherited = if (domainDays != null) {
+        retentionLabel(domainDays).asString()
+    } else {
+        retentionLabel(DEFAULT_RETENTION_DAYS).asString()
+    }
+    val defaultLabel = safeStringResource(Res.string.mailbox_settings_domain_default, inherited)
+    val selectedRetention = if (mailboxDays != null) {
+        retentionLabel(mailboxDays).asString()
+    } else {
+        defaultLabel
+    }
+    val retentionChoiceList = ArrayList<Pair<Int?, String>>()
+    retentionChoiceList.add(null to defaultLabel)
+    for (days in retentionChoices(mailboxDays)) {
+        retentionChoiceList.add(days to retentionLabel(days).asString())
+    }
     ChoiceRow(
-        label = "Delete mail after",
-        selectedText = mailboxDays?.let { retentionLabel(it) } ?: "Domain default ($inherited)",
-        choices = buildList {
-            add(null to "Domain default ($inherited)")
-            retentionChoices(mailboxDays).forEach { add(it to retentionLabel(it)) }
-        },
+        label = safeStringResource(Res.string.mailbox_settings_delete_after),
+        selectedText = selectedRetention,
+        choices = retentionChoiceList,
         onSelected = onMailboxChanged,
     )
+    val effectiveText = if (effectiveDays == 0) {
+        safeStringResource(Res.string.mailbox_settings_keeps_forever)
+    } else {
+        safeStringResource(Res.string.mailbox_settings_deletes_older_than, retentionLabel(effectiveDays).asString())
+    }
     Text(
-        text = if (effectiveDays == 0) {
-            "This mailbox keeps mail forever."
-        } else {
-            "This mailbox deletes mail older than ${retentionLabel(effectiveDays)}."
-        },
+        text = effectiveText,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     if (domain.isNotBlank()) {
+        val domainSelected = if (domainDays != null) retentionLabel(domainDays).asString() else "…"
+        val domainChoices = ArrayList<Pair<Int?, String>>()
+        for (days in retentionChoices(domainDays)) {
+            domainChoices.add(days to retentionLabel(days).asString())
+        }
         ChoiceRow(
-            label = "Default for @$domain",
-            selectedText = domainDays?.let { retentionLabel(it) } ?: "…",
-            choices = retentionChoices(domainDays).map { it to retentionLabel(it) },
+            label = safeStringResource(Res.string.mailbox_settings_default_for_domain, domain),
+            selectedText = domainSelected,
+            choices = domainChoices,
             enabled = !savingDomain,
             onSelected = { days -> if (days != null) onDomainChosen(days) },
         )
         Text(
-            text = "The default applies to every mailbox on this domain that doesn't set its own.",
+            text = safeStringResource(Res.string.mailbox_settings_domain_default_description),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -383,20 +439,21 @@ internal fun <T> ChoiceRow(
 @Composable
 private fun AliasesSection(
     aliases: List<String>,
-    error: String?,
+    error: UiMessage?,
     onAdd: (String) -> Unit,
     onRemove: (String) -> Unit,
     wasAccepted: () -> Boolean,
 ) {
     var entry by rememberSaveable { mutableStateOf("") }
+    val errorText = error.asStringOrNull()
     val submit = {
         onAdd(entry)
         if (wasAccepted()) entry = ""
     }
 
-    SectionLabel("Aliases")
+    SectionLabel(safeStringResource(Res.string.mailbox_settings_section_aliases))
     Text(
-        text = "Other addresses on your domains that deliver to this mailbox. You can send from them too.",
+        text = safeStringResource(Res.string.mailbox_settings_aliases_description),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -415,7 +472,11 @@ private fun AliasesSection(
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = { onRemove(alias) }) {
-                Icon(Icons.Default.Close, contentDescription = "Remove $alias", modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = safeStringResource(Res.string.mailbox_settings_remove_alias, alias),
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }
@@ -424,13 +485,19 @@ private fun AliasesSection(
             value = entry,
             onValueChange = { entry = it },
             modifier = Modifier.weight(1f),
-            label = { Text("Add an address") },
+            label = { Text(safeStringResource(Res.string.mailbox_settings_add_address)) },
             singleLine = true,
             isError = error != null,
-            supportingText = error?.let { { Text(it) } },
+            supportingText = if (errorText != null) {
+                { Text(errorText) }
+            } else {
+                null
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() }),
         )
-        TextButton(onClick = submit, enabled = entry.isNotBlank(), modifier = Modifier.padding(top = 8.dp)) { Text("Add") }
+        TextButton(onClick = submit, enabled = entry.isNotBlank(), modifier = Modifier.padding(top = 8.dp)) {
+            Text(safeStringResource(Res.string.action_add))
+        }
     }
 }

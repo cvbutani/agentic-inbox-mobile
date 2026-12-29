@@ -1,5 +1,7 @@
 package com.sonicstarsolutions.agentic.inbox.ui.compose
 
+import agentic_inbox.sharedui.generated.resources.Res
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
@@ -235,6 +237,6 @@ class ComposeEditDraftTest {
         viewModel.send()
 
         assertTrue(emailRepository.deleteCalls.isEmpty())
-        assertEquals("offline", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("offline"), viewModel.state.value.errorMessage)
     }
 }

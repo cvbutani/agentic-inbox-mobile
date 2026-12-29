@@ -1,6 +1,23 @@
 package com.sonicstarsolutions.agentic.inbox.ui.thread
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.error_failed_to_load
+import agentic_inbox.sharedui.generated.resources.error_failed_to_send
+import agentic_inbox.sharedui.generated.resources.error_something_went_wrong
+import agentic_inbox.sharedui.generated.resources.thread_error_open_attachment
+import agentic_inbox.sharedui.generated.resources.thread_snackbar_archived
+import agentic_inbox.sharedui.generated.resources.thread_snackbar_deleted
+import agentic_inbox.sharedui.generated.resources.thread_snackbar_marked_read
+import agentic_inbox.sharedui.generated.resources.thread_snackbar_marked_unread
+import agentic_inbox.sharedui.generated.resources.thread_snackbar_moved_to_folder
+import agentic_inbox.sharedui.generated.resources.thread_snackbar_moved_to_spam
+import agentic_inbox.sharedui.generated.resources.thread_snackbar_sent
+import agentic_inbox.sharedui.generated.resources.thread_snackbar_starred
+import agentic_inbox.sharedui.generated.resources.thread_snackbar_unstarred
 import androidx.lifecycle.ViewModel
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
+import com.sonicstarsolutions.agentic.inbox.ui.folderNameMessage
+import com.sonicstarsolutions.agentic.inbox.ui.toUiMessage
 import androidx.lifecycle.viewModelScope
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailAttachment
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
@@ -24,14 +41,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 sealed interface ThreadActionResult {
-    data class Success(val message: String, val shouldNavigateBack: Boolean) : ThreadActionResult
-    data class Failure(val message: String) : ThreadActionResult
+    data class Success(val message: UiMessage, val shouldNavigateBack: Boolean) : ThreadActionResult
+    data class Failure(val message: UiMessage) : ThreadActionResult
 }
 
 data class ThreadUiState(
     val loading: Boolean = true,
     val messages: List<EmailDetail> = emptyList(),
-    val errorMessage: String? = null,
+    val errorMessage: UiMessage? = null,
     val expandedMessageId: String? = null,
     val imagesAllowedFor: Set<String> = emptySet(),
     /** Attachments currently being fetched — drives the per-chip progress spinner. */
@@ -109,7 +126,7 @@ class ThreadViewModel(
                     markReadIfNeeded(messages)
                 }
                 .onFailure { t ->
-                    _state.update { it.copy(loading = false, errorMessage = t.message ?: t::class.simpleName ?: "Failed to load") }
+                    _state.update { it.copy(loading = false, errorMessage = t.toUiMessage(Res.string.error_failed_to_load)) }
                 }
         }
     }
@@ -149,7 +166,11 @@ class ThreadViewModel(
     fun moveTo(folderId: String) {
         val targetId = targetMessageId() ?: return
         val folderName = _state.value.folders.firstOrNull { it.id == folderId }?.name ?: folderId
-        val message = if (folderId == SystemFolders.ARCHIVE) "Archived" else "Moved to $folderName"
+        val message = if (folderId == SystemFolders.ARCHIVE) {
+            UiMessage.Resource(Res.string.thread_snackbar_archived)
+        } else {
+            UiMessage.Resource(Res.string.thread_snackbar_moved_to_folder, listOf(folderNameMessage(folderId, folderName)))
+        }
         runAction {
             moveEmail(mailboxId, targetId, folderId).map { message }
         }
@@ -158,7 +179,7 @@ class ThreadViewModel(
     fun delete() {
         val targetId = targetMessageId() ?: return
         runAction {
-            deleteEmail(mailboxId, targetId).map { "Deleted" }
+            deleteEmail(mailboxId, targetId).map { UiMessage.Resource(Res.string.thread_snackbar_deleted) }
         }
     }
 
@@ -170,7 +191,7 @@ class ThreadViewModel(
     fun markSpam() {
         val targetId = targetMessageId() ?: return
         runAction {
-            moveEmail(mailboxId, targetId, SystemFolders.SPAM).map { "Moved to Spam" }
+            moveEmail(mailboxId, targetId, SystemFolders.SPAM).map { UiMessage.Resource(Res.string.thread_snackbar_moved_to_spam) }
         }
     }
 
@@ -184,7 +205,13 @@ class ThreadViewModel(
                         current.copy(messages = current.messages.map { if (it.id == target.id) it.copy(read = newReadState) else it })
                     }
                 }
-                .map { if (newReadState) "Marked as read" else "Marked as unread" }
+                .map {
+                    if (newReadState) {
+                        UiMessage.Resource(Res.string.thread_snackbar_marked_read)
+                    } else {
+                        UiMessage.Resource(Res.string.thread_snackbar_marked_unread)
+                    }
+                }
         }
     }
 
@@ -198,7 +225,13 @@ class ThreadViewModel(
                         current.copy(messages = current.messages.map { if (it.id == target.id) it.copy(starred = newStarredState) else it })
                     }
                 }
-                .map { if (newStarredState) "Starred" else "Unstarred" }
+                .map {
+                    if (newStarredState) {
+                        UiMessage.Resource(Res.string.thread_snackbar_starred)
+                    } else {
+                        UiMessage.Resource(Res.string.thread_snackbar_unstarred)
+                    }
+                }
         }
     }
 
@@ -216,12 +249,18 @@ class ThreadViewModel(
             sendDraftEmail(mailboxId, draft)
                 .onSuccess {
                     _state.update {
-                        it.copy(actionInProgress = false, actionResult = ThreadActionResult.Success("Sent", shouldNavigateBack = false))
+                        it.copy(
+                            actionInProgress = false,
+                            actionResult = ThreadActionResult.Success(
+                                UiMessage.Resource(Res.string.thread_snackbar_sent),
+                                shouldNavigateBack = false,
+                            ),
+                        )
                     }
                     loadThread()
                 }
                 .onFailure { t ->
-                    val message = t.message ?: t::class.simpleName ?: "Failed to send"
+                    val message = t.toUiMessage(Res.string.error_failed_to_send)
                     _state.update { it.copy(actionInProgress = false, actionResult = ThreadActionResult.Failure(message)) }
                 }
         }
@@ -252,7 +291,7 @@ class ThreadViewModel(
             downloadAttachment(mailboxId, message.id, attachment)
                 .mapCatching { path -> action(path, attachment).getOrThrow() }
                 .onFailure { t ->
-                    val text = t.message ?: t::class.simpleName ?: "Couldn't open attachment"
+                    val text = t.toUiMessage(Res.string.thread_error_open_attachment)
                     _state.update { it.copy(actionResult = ThreadActionResult.Failure(text)) }
                 }
             _state.update { it.copy(downloadingAttachmentIds = it.downloadingAttachmentIds - attachmentId) }
@@ -261,18 +300,18 @@ class ThreadViewModel(
 
     private fun targetMessageId(): String? = _state.value.expandedMessageId ?: _state.value.messages.firstOrNull()?.id ?: emailId
 
-    private fun runAction(navigateBackOnSuccess: Boolean = true, action: suspend () -> Result<String>) {
+    private fun runAction(navigateBackOnSuccess: Boolean = true, action: suspend () -> Result<UiMessage>) {
         if (_state.value.actionInProgress) return
         _state.update { it.copy(actionInProgress = true) }
         viewModelScope.launch {
             action()
                 .onSuccess { message ->
                     _state.update {
-                        it.copy(actionInProgress = false, actionResult = ThreadActionResult.Success(message, navigateBackOnSuccess))
+                        it.copy(actionInProgress = false, actionResult = ThreadActionResult.Success(message, shouldNavigateBack = navigateBackOnSuccess))
                     }
                 }
                 .onFailure { t ->
-                    val message = t.message ?: t::class.simpleName ?: "Something went wrong"
+                    val message = t.toUiMessage(Res.string.error_something_went_wrong)
                     _state.update { it.copy(actionInProgress = false, actionResult = ThreadActionResult.Failure(message)) }
                 }
         }

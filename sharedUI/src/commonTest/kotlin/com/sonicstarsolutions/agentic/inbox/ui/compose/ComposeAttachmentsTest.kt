@@ -1,5 +1,9 @@
 package com.sonicstarsolutions.agentic.inbox.ui.compose
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.compose_error_each_attachment_too_large
+import agentic_inbox.sharedui.generated.resources.compose_error_scheduled_total_too_large
+import agentic_inbox.sharedui.generated.resources.compose_error_total_too_large
 import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeAttachment
 import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
@@ -20,6 +24,7 @@ import com.sonicstarsolutions.agentic.inbox.testutil.FakeDraftRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeThreadRepository
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -117,7 +122,7 @@ class ComposeAttachmentsTest {
         viewModel.addAttachment("three.bin", "application/octet-stream", ByteArray(chunk))
 
         assertEquals(2, viewModel.state.value.attachments.size, "the third chunk crosses the 25 MB total")
-        assertEquals("Attachments can't exceed 25 MB in total", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Resource(Res.string.compose_error_total_too_large), viewModel.state.value.errorMessage)
     }
 
     @Test
@@ -213,7 +218,7 @@ class ComposeAttachmentsTest {
 
         viewModel.addAttachment("small.txt", "text/plain", byteArrayOf(1))
 
-        assertEquals("Each attachment must be 15 MB or smaller.", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Resource(Res.string.compose_error_each_attachment_too_large), viewModel.state.value.errorMessage)
         assertEquals(1, viewModel.state.value.attachments.size)
     }
 
@@ -221,7 +226,7 @@ class ComposeAttachmentsTest {
     fun `the scheduled attachment total guard is overflow-safe across many files`() {
         val fifteenMb = 15L * 1024 * 1024
         assertEquals(
-            "Scheduled attachments can't exceed 25 MB in total",
+            AttachmentLimitError.SCHEDULED_TOTAL_TOO_LARGE,
             scheduledAttachmentError(List(200) { fifteenMb }),
         )
         assertNull(scheduledAttachmentError(listOf(1024L, 2048L)))
@@ -258,6 +263,6 @@ class ComposeAttachmentsTest {
         )
 
         assertTrue(schedule.scheduleCalls.isEmpty())
-        assertEquals("Scheduled attachments can't exceed 25 MB in total", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Resource(Res.string.compose_error_scheduled_total_too_large), viewModel.state.value.errorMessage)
     }
 }

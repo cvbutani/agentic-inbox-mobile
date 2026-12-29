@@ -24,12 +24,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.action_back
+import agentic_inbox.sharedui.generated.resources.action_cancel
+import agentic_inbox.sharedui.generated.resources.send_later_next
+import agentic_inbox.sharedui.generated.resources.send_later_pick_date_time
+import agentic_inbox.sharedui.generated.resources.send_later_schedule
+import agentic_inbox.sharedui.generated.resources.send_later_time_title
+import agentic_inbox.sharedui.generated.resources.send_later_title
+import com.sonicstarsolutions.agentic.inbox.ui.asString
+import com.sonicstarsolutions.agentic.inbox.ui.rememberScheduleTimeLabels
 import com.sonicstarsolutions.agentic.inbox.util.ScheduleTimeFormatter
 import com.sonicstarsolutions.agentic.inbox.util.SendLater
-import com.sonicstarsolutions.agentic.inbox.util.formatAttachmentSummary
+import com.sonicstarsolutions.agentic.inbox.ui.attachmentSummaryLabel
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 import kotlin.time.Instant
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
 
 private enum class Step { PRESETS, DATE, TIME }
 
@@ -50,18 +61,21 @@ fun SendLaterDialog(
 ) {
     var step by remember { mutableStateOf(Step.PRESETS) }
     var pickedDay by remember { mutableStateOf<Long?>(null) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    val attachmentSummary = formatAttachmentSummary(attachmentCount, attachmentTotalBytes)
+    var problem by remember { mutableStateOf<SendLater.Problem?>(null) }
+    val attachmentSummary = attachmentSummaryLabel(attachmentCount, attachmentTotalBytes)
+    val timeLabels = rememberScheduleTimeLabels()
+    val problemMessage = problem
+    val problemText = if (problemMessage != null) problemMessage.toUiMessage().asString() else null
 
     fun choose(at: Instant) {
         val issue = SendLater.problemWith(at, now)
-        if (issue == null) onPick(at) else problem = issue.message
+        if (issue == null) onPick(at) else problem = issue
     }
 
     when (step) {
         Step.PRESETS -> AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text("Send later") },
+            title = { Text(safeStringResource(Res.string.send_later_title)) },
             text = {
                 Column {
                     attachmentSummary?.let {
@@ -74,19 +88,23 @@ fun SendLaterDialog(
                     }
                     SendLater.presets(now, zone).forEach { option ->
                         PresetRow(
-                            label = option.label,
-                            detail = ScheduleTimeFormatter.format(option.at.toString(), now, zone),
+                            label = option.preset.label(),
+                            detail = ScheduleTimeFormatter.format(option.at.toString(), now, zone, labels = timeLabels),
                             onClick = { choose(option.at) },
                         )
                     }
-                    PresetRow(label = "Pick date & time…", detail = null, onClick = { step = Step.DATE })
-                    problem?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    PresetRow(
+                        label = safeStringResource(Res.string.send_later_pick_date_time),
+                        detail = null,
+                        onClick = { step = Step.DATE },
+                    )
+                    if (problemText != null) {
+                        Text(problemText, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text(safeStringResource(Res.string.action_cancel)) } },
         )
 
         Step.DATE -> {
@@ -97,9 +115,9 @@ fun SendLaterDialog(
                     TextButton(
                         enabled = state.selectedDateMillis != null,
                         onClick = { pickedDay = state.selectedDateMillis; step = Step.TIME },
-                    ) { Text("Next") }
+                    ) { Text(safeStringResource(Res.string.send_later_next)) }
                 },
-                dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+                dismissButton = { TextButton(onClick = onDismiss) { Text(safeStringResource(Res.string.action_cancel)) } },
             ) { DatePicker(state = state) }
         }
 
@@ -107,7 +125,7 @@ fun SendLaterDialog(
             val state = rememberTimePickerState(initialHour = 9, initialMinute = 0, is24Hour = false)
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text("Time") },
+                title = { Text(safeStringResource(Res.string.send_later_time_title)) },
                 text = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                         attachmentSummary?.let {
@@ -119,23 +137,25 @@ fun SendLaterDialog(
                             )
                         }
                         TimePicker(state = state)
-                        problem?.let {
-                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        if (problemText != null) {
+                            Text(problemText, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 },
                 confirmButton = {
                     TextButton(
                         onClick = { pickedDay?.let { choose(SendLater.combine(it, state.hour, state.minute, zone)) } },
-                    ) { Text("Schedule") }
+                    ) { Text(safeStringResource(Res.string.send_later_schedule)) }
                 },
-                dismissButton = { TextButton(onClick = { step = Step.DATE }) { Text("Back") } },
+                dismissButton = {
+                    TextButton(onClick = { step = Step.DATE }) { Text(safeStringResource(Res.string.action_back)) }
+                },
             )
         }
     }
 }
 
-/** A full-width row — the whole row taps, and it is never shorter than 48dp. The time sits under
+/** A full-width row - the whole row taps, and it is never shorter than 48dp. The time sits under
  * the label: side by side they don't fit a phone dialog and the time wraps. */
 @Composable
 private fun PresetRow(label: String, detail: String?, onClick: () -> Unit) {

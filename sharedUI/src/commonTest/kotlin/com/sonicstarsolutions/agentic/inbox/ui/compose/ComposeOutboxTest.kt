@@ -5,6 +5,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxKind
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.EnqueueOutboxMessageUseCase
@@ -179,7 +180,7 @@ class ComposeOutboxTest {
         val state = viewModel.state.value
         assertFalse(state.sent)
         assertFalse(state.queued)
-        assertEquals("Bad recipient", state.errorMessage)
+        assertEquals(UiMessage.Text("Bad recipient"), state.errorMessage)
     }
 
     @Test
@@ -195,7 +196,7 @@ class ComposeOutboxTest {
         val state = viewModel.state.value
         assertFalse(state.sent)
         assertFalse(state.queued)
-        assertEquals("serialization bug", state.errorMessage)
+        assertEquals(UiMessage.Text("serialization bug"), state.errorMessage)
     }
 
     @Test
@@ -225,7 +226,7 @@ class ComposeOutboxTest {
         assertFalse(state.sent)
         assertFalse(state.queued)
         assertFalse(state.sending)
-        assertEquals("disk full", state.errorMessage)
+        assertEquals(UiMessage.Text("disk full"), state.errorMessage)
     }
 
     @Test

@@ -1,6 +1,14 @@
 package com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_alias_error_duplicate
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_alias_error_invalid
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_alias_error_max
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_alias_error_own
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_domain_saved
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_saved
 import com.sonicstarsolutions.agentic.inbox.data.network.ApiException
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.DomainSettings
 import com.sonicstarsolutions.agentic.inbox.domain.model.MailboxSettings
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetDomainSettingsUseCase
@@ -74,7 +82,7 @@ class MailboxSettingsViewModelTest {
     fun `a failed load shows the error, and retry loads again`() = runTest {
         val repository = repository(settings = Result.failure(RuntimeException("offline")))
         val viewModel = buildViewModel(repository)
-        assertEquals("offline", viewModel.state.value.loadError)
+        assertEquals(UiMessage.Text("offline"), viewModel.state.value.loadError)
         assertFalse(viewModel.state.value.loading)
 
         repository.settingsResult = Result.success(initial)
@@ -123,7 +131,7 @@ class MailboxSettingsViewModelTest {
         val state = viewModel.state.value
         assertFalse(state.saving)
         assertFalse(state.dirty)
-        assertEquals("Settings saved", state.message)
+        assertEquals(UiMessage.Resource(Res.string.mailbox_settings_saved), state.message)
     }
 
     @Test
@@ -151,7 +159,7 @@ class MailboxSettingsViewModelTest {
         assertEquals("Alicia", state.form.fromName)
         assertTrue(state.dirty)
         assertFalse(state.saving)
-        assertEquals("Too many requests — please try again shortly", state.message)
+        assertEquals(UiMessage.Text("Too many requests — please try again shortly"), state.message)
     }
 
     @Test
@@ -211,7 +219,7 @@ class MailboxSettingsViewModelTest {
         viewModel.onAliasAdded("not an email")
 
         assertTrue(viewModel.state.value.form.aliases.isEmpty())
-        assertEquals("“not an email” isn't a valid email address.", viewModel.state.value.aliasError)
+        assertEquals(UiMessage.Resource(Res.string.mailbox_settings_alias_error_invalid, listOf("not an email")), viewModel.state.value.aliasError)
         assertFalse(viewModel.state.value.dirty)
     }
 
@@ -223,7 +231,7 @@ class MailboxSettingsViewModelTest {
         viewModel.onAliasAdded("SALES@example.dev")
 
         assertEquals(listOf("sales@example.dev"), viewModel.state.value.form.aliases)
-        assertEquals("sales@example.dev is already an alias.", viewModel.state.value.aliasError)
+        assertEquals(UiMessage.Resource(Res.string.mailbox_settings_alias_error_duplicate, listOf("sales@example.dev")), viewModel.state.value.aliasError)
     }
 
     @Test
@@ -233,7 +241,7 @@ class MailboxSettingsViewModelTest {
         viewModel.onAliasAdded("Me@Example.dev")
 
         assertTrue(viewModel.state.value.form.aliases.isEmpty())
-        assertEquals("An alias can't be the mailbox's own address.", viewModel.state.value.aliasError)
+        assertEquals(UiMessage.Resource(Res.string.mailbox_settings_alias_error_own), viewModel.state.value.aliasError)
     }
 
     @Test
@@ -244,7 +252,7 @@ class MailboxSettingsViewModelTest {
         viewModel.onAliasAdded("one-too-many@example.dev")
 
         assertEquals(20, viewModel.state.value.form.aliases.size)
-        assertEquals("A mailbox can have at most 20 aliases.", viewModel.state.value.aliasError)
+        assertEquals(UiMessage.Resource(Res.string.mailbox_settings_alias_error_max, listOf(20)), viewModel.state.value.aliasError)
     }
 
     @Test
@@ -367,7 +375,7 @@ class MailboxSettingsViewModelTest {
 
         assertEquals(listOf("example.dev" to 14), repository.updateDomainCalls)
         assertEquals(14, viewModel.state.value.domainRetentionDays)
-        assertEquals("Default for example.dev saved", viewModel.state.value.message)
+        assertEquals(UiMessage.Resource(Res.string.mailbox_settings_domain_saved, listOf("example.dev")), viewModel.state.value.message)
         assertFalse(viewModel.state.value.dirty, "the domain default is not part of the mailbox form")
     }
 
@@ -380,6 +388,6 @@ class MailboxSettingsViewModelTest {
         viewModel.onDomainRetentionChosen(14)
 
         assertEquals(30, viewModel.state.value.domainRetentionDays)
-        assertEquals("boom", viewModel.state.value.message)
+        assertEquals(UiMessage.Text("boom"), viewModel.state.value.message)
     }
 }

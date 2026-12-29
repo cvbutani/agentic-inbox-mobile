@@ -18,12 +18,13 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.sonicstarsolutions.agentic.inbox.theme.AirmailDimens
 import com.sonicstarsolutions.agentic.inbox.theme.ListRowDimens
-import com.sonicstarsolutions.agentic.inbox.util.EmailTimeFormatter
+import com.sonicstarsolutions.agentic.inbox.ui.rememberTimeFormatLabels
+import com.sonicstarsolutions.agentic.inbox.util.TimeFormatLabels
 import kotlinx.datetime.LocalDate
 
 /** "JUL": the three-letter uppercase month a postmark carries. */
-internal fun postmarkMonth(date: LocalDate): String =
-    EmailTimeFormatter.MONTH_ABBREVIATIONS[date.month.ordinal].uppercase()
+internal fun postmarkMonth(date: LocalDate, months: List<String> = TimeFormatLabels.English.months): String =
+    months[date.month.ordinal].uppercase()
 
 /**
  * A 40dp ring holding a day of the month over a three-letter month, in navy. It marks a date that
@@ -37,6 +38,7 @@ internal fun postmarkMonth(date: LocalDate): String =
 fun Postmark(date: LocalDate, modifier: Modifier = Modifier) {
     val ink = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
+    val monthLabel = postmarkMonth(date, rememberTimeFormatLabels().months)
     CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
         Column(
             modifier = modifier
@@ -55,7 +57,7 @@ fun Postmark(date: LocalDate, modifier: Modifier = Modifier) {
                 ),
             )
             Text(
-                text = postmarkMonth(date),
+                text = monthLabel,
                 color = ink,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 10.sp,

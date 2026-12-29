@@ -23,7 +23,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.inbox_filter_all_labels
+import agentic_inbox.sharedui.generated.resources.inbox_filter_label
+import agentic_inbox.sharedui.generated.resources.inbox_filter_unread
+import agentic_inbox.sharedui.generated.resources.selected
 import com.sonicstarsolutions.agentic.inbox.domain.model.Label
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
 
 /**
  * The strip of local filters above the list: "Unread", and — in a single mailbox that has labels —
@@ -50,7 +56,7 @@ internal fun InboxFilterRow(
             FilterChip(
                 selected = unreadOnly,
                 onClick = { onUnreadOnlyChange(!unreadOnly) },
-                label = { Text("Unread") },
+                label = { Text(safeStringResource(Res.string.inbox_filter_unread)) },
                 leadingIcon = if (unreadOnly) {
                     { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
                 } else {
@@ -65,12 +71,12 @@ internal fun InboxFilterRow(
                     FilterChip(
                         selected = labelFilter != null,
                         onClick = { open = true },
-                        label = { Text(labelFilter?.name ?: "Label") },
+                        label = { Text(labelFilter?.name ?: safeStringResource(Res.string.inbox_filter_label)) },
                         trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     )
                     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                         DropdownMenuItem(
-                            text = { Text("All labels") },
+                            text = { Text(safeStringResource(Res.string.inbox_filter_all_labels)) },
                             onClick = { open = false; onLabelFilterChange(null) },
                         )
                         labels.forEach { label ->
@@ -78,7 +84,7 @@ internal fun InboxFilterRow(
                                 text = { Text(label.name) },
                                 leadingIcon = { LabelDot(label.color) },
                                 trailingIcon = if (label.id == labelFilter?.id) {
-                                    { Icon(Icons.Default.Check, contentDescription = "Selected") }
+                                    { Icon(Icons.Default.Check, contentDescription = safeStringResource(Res.string.selected)) }
                                 } else {
                                     null
                                 },

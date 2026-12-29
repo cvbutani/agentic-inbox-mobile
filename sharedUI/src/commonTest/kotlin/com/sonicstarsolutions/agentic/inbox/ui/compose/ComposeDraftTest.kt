@@ -1,5 +1,7 @@
 package com.sonicstarsolutions.agentic.inbox.ui.compose
 
+import agentic_inbox.sharedui.generated.resources.Res
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
@@ -347,7 +349,7 @@ class ComposeDraftTest {
         advanceUntilIdle()
 
         assertTrue(drafts.deleteCalls.isEmpty(), "a draft must survive a send that failed")
-        assertEquals("offline", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("offline"), viewModel.state.value.errorMessage)
     }
 
     @Test
@@ -379,7 +381,7 @@ class ComposeDraftTest {
         advanceUntilIdle()
 
         assertTrue(drafts.deleteCalls.isEmpty())
-        assertEquals("offline", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("offline"), viewModel.state.value.errorMessage)
     }
 
     @Test

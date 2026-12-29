@@ -1,6 +1,9 @@
 package com.sonicstarsolutions.agentic.inbox.ui.onboarding
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.onboarding_error_fields_required
 import com.sonicstarsolutions.agentic.inbox.domain.model.Credentials
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.LoadCredentialsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveCredentialsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SaveCredentialsUseCase
@@ -55,7 +58,7 @@ class OnboardingViewModelTest {
         // clientId/clientSecret left blank
         viewModel.validateAndSave()
 
-        assertEquals("All fields are required.", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Resource(Res.string.onboarding_error_fields_required), viewModel.state.value.errorMessage)
         assertFalse(viewModel.state.value.saved)
         assertEquals(Credentials(), credentialsRepository.stored)
     }
@@ -93,7 +96,7 @@ class OnboardingViewModelTest {
         viewModel.onClientSecretChanged("secret")
         viewModel.validateAndSave()
 
-        assertEquals("unreachable", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("unreachable"), viewModel.state.value.errorMessage)
         assertFalse(viewModel.state.value.saved)
         assertFalse(viewModel.state.value.validating)
     }
@@ -157,7 +160,7 @@ class OnboardingViewModelTest {
     fun `field changes clear any existing error message`() = runTest {
         val viewModel = buildViewModel()
         viewModel.validateAndSave() // sets "All fields are required."
-        assertEquals("All fields are required.", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Resource(Res.string.onboarding_error_fields_required), viewModel.state.value.errorMessage)
 
         viewModel.onBaseUrlChanged("my-worker.example.dev")
 

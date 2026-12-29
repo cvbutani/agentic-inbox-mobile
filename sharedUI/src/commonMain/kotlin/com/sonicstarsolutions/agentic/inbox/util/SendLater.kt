@@ -15,11 +15,19 @@ import kotlin.time.Instant
 /** The quick times offered for "Send later", and the limits the server puts on a scheduled send. */
 object SendLater {
 
-    data class Option(val label: String, val at: Instant)
+    /** Quick-pick labels; resolved to localized copy in the UI. */
+    enum class Preset {
+        LATER_TODAY,
+        TOMORROW_MORNING,
+        TOMORROW_AFTERNOON,
+        MONDAY_MORNING,
+    }
 
-    enum class Problem(val message: String) {
-        TOO_SOON("Pick a time at least a couple of minutes from now."),
-        TOO_FAR("Pick a time within the next 90 days."),
+    data class Option(val preset: Preset, val at: Instant)
+
+    enum class Problem {
+        TOO_SOON,
+        TOO_FAR,
     }
 
     // The server rejects anything under a minute or over 90 days away; the margin on the near
@@ -28,7 +36,7 @@ object SendLater {
     private const val MAX_LEAD_DAYS = 90
 
     /** Later today (evening, if it is still more than two hours off), tomorrow morning and
-     * afternoon, and Monday morning — each in [zone], skipping any that would repeat another. */
+     * afternoon, and Monday morning - each in [zone], skipping any that would repeat another. */
     fun presets(now: Instant, zone: TimeZone): List<Option> {
         val today = now.toLocalDateTime(zone).date
         val tomorrow = today.plus(1, DateTimeUnit.DAY)
@@ -36,13 +44,13 @@ object SendLater {
 
         val options = mutableListOf<Option>()
         val evening = on(today, 18)
-        if (evening - now > 2.hours) options += Option("Later today", evening)
-        options += Option("Tomorrow morning", on(tomorrow, 8))
-        options += Option("Tomorrow afternoon", on(tomorrow, 13))
+        if (evening - now > 2.hours) options += Option(Preset.LATER_TODAY, evening)
+        options += Option(Preset.TOMORROW_MORNING, on(tomorrow, 8))
+        options += Option(Preset.TOMORROW_AFTERNOON, on(tomorrow, 13))
 
         // Next Monday strictly after today; when that is tomorrow it would repeat the pick above.
         val daysToMonday = 7 - today.dayOfWeek.ordinal
-        if (daysToMonday != 1) options += Option("Monday morning", on(today.plus(daysToMonday, DateTimeUnit.DAY), 8))
+        if (daysToMonday != 1) options += Option(Preset.MONDAY_MORNING, on(today.plus(daysToMonday, DateTimeUnit.DAY), 8))
         return options
     }
 

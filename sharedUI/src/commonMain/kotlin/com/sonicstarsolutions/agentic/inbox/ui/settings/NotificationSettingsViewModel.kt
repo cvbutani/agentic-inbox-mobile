@@ -1,11 +1,15 @@
 package com.sonicstarsolutions.agentic.inbox.ui.settings
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.interval_hours
+import agentic_inbox.sharedui.generated.resources.interval_minutes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailState
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationIntervals
 import com.sonicstarsolutions.agentic.inbox.domain.model.QuietHours
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NewMailStateRepository
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NotificationSettingsRepository
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshNewMailChecksUseCase
 import com.sonicstarsolutions.agentic.inbox.platform.AppInfo
@@ -22,7 +26,7 @@ data class NotificationsUiState(
     val defaultIntervalMinutes: Int = NotificationIntervals.DEFAULT_MINUTES,
     /** The user wants notifications but the system won't show them. */
     val blockedBySystem: Boolean = false,
-    val timingNote: String? = null,
+    val timingNote: UiMessage? = null,
     val quietHoursEnabled: Boolean = false,
     val quietHoursStartMinute: Int = QuietHours.DEFAULT_START_MINUTE,
     val quietHoursEndMinute: Int = QuietHours.DEFAULT_END_MINUTE,
@@ -115,9 +119,12 @@ class NotificationSettingsViewModel(
     }
 }
 
-/** "15 minutes", "1 hour", "2 hours". */
-fun intervalLabel(minutes: Int): String = when {
-    minutes < 60 || minutes % 60 != 0 -> "$minutes minutes"
-    minutes == 60 -> "1 hour"
-    else -> "${minutes / 60} hours"
+/** "15 minutes", "1 hour", "2 hours" - pluralized and resolved in the UI. */
+fun intervalLabel(minutes: Int): UiMessage = when {
+    minutes < 60 || minutes % 60 != 0 ->
+        UiMessage.Plural(Res.plurals.interval_minutes, minutes, listOf(minutes))
+    else -> {
+        val hours = minutes / 60
+        UiMessage.Plural(Res.plurals.interval_hours, hours, listOf(hours))
+    }
 }

@@ -1,6 +1,18 @@
 package com.sonicstarsolutions.agentic.inbox.ui.inbox
 
 import androidx.compose.material3.SwipeToDismissBoxValue
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.action_archive
+import agentic_inbox.sharedui.generated.resources.action_delete
+import agentic_inbox.sharedui.generated.resources.action_mark_read
+import agentic_inbox.sharedui.generated.resources.action_mark_unread
+import agentic_inbox.sharedui.generated.resources.action_star
+import agentic_inbox.sharedui.generated.resources.action_unstar
+import agentic_inbox.sharedui.generated.resources.swipe_action_archive
+import agentic_inbox.sharedui.generated.resources.swipe_action_delete
+import agentic_inbox.sharedui.generated.resources.swipe_action_none
+import agentic_inbox.sharedui.generated.resources.swipe_action_toggle_read
+import agentic_inbox.sharedui.generated.resources.swipe_action_toggle_star
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
 import com.sonicstarsolutions.agentic.inbox.domain.model.SwipeAction
 import com.sonicstarsolutions.agentic.inbox.domain.model.SwipeSettings
@@ -68,19 +80,29 @@ class SwipeActionTest {
 
     @Test
     fun `fixed actions are labelled by what they do`() {
-        assertEquals("Archive", SwipeAction.Archive.labelFor(email()))
-        assertEquals("Delete", SwipeAction.Delete.labelFor(email()))
+        assertEquals(Res.string.action_archive, swipeActionResource(SwipeAction.Archive, unread = false, starred = false))
+        assertEquals(Res.string.action_delete, swipeActionResource(SwipeAction.Delete, unread = false, starred = false))
+        assertNull(swipeActionResource(SwipeAction.None, unread = false, starred = false))
     }
 
     @Test
     fun `the read toggle names the change it will make`() {
-        assertEquals("Mark read", SwipeAction.ToggleRead.labelFor(email(read = false)))
-        assertEquals("Mark unread", SwipeAction.ToggleRead.labelFor(email(read = true)))
+        assertEquals(Res.string.action_mark_read, swipeActionResource(SwipeAction.ToggleRead, unread = true, starred = false))
+        assertEquals(Res.string.action_mark_unread, swipeActionResource(SwipeAction.ToggleRead, unread = false, starred = false))
     }
 
     @Test
     fun `the star toggle names the change it will make`() {
-        assertEquals("Star", SwipeAction.ToggleStar.labelFor(email(starred = false)))
-        assertEquals("Unstar", SwipeAction.ToggleStar.labelFor(email(starred = true)))
+        assertEquals(Res.string.action_star, swipeActionResource(SwipeAction.ToggleStar, unread = false, starred = false))
+        assertEquals(Res.string.action_unstar, swipeActionResource(SwipeAction.ToggleStar, unread = false, starred = true))
+    }
+
+    @Test
+    fun `the setting labels are resource keys`() {
+        assertEquals(Res.string.swipe_action_archive, swipeActionSettingResource(SwipeAction.Archive))
+        assertEquals(Res.string.swipe_action_delete, swipeActionSettingResource(SwipeAction.Delete))
+        assertEquals(Res.string.swipe_action_toggle_read, swipeActionSettingResource(SwipeAction.ToggleRead))
+        assertEquals(Res.string.swipe_action_toggle_star, swipeActionSettingResource(SwipeAction.ToggleStar))
+        assertEquals(Res.string.swipe_action_none, swipeActionSettingResource(SwipeAction.None))
     }
 }

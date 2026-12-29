@@ -43,19 +43,39 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.action_back
+import agentic_inbox.sharedui.generated.resources.action_keep
+import agentic_inbox.sharedui.generated.resources.action_retry
+import agentic_inbox.sharedui.generated.resources.inbox_scheduled
+import agentic_inbox.sharedui.generated.resources.scheduled_cancel_confirm
+import agentic_inbox.sharedui.generated.resources.scheduled_cancel_message
+import agentic_inbox.sharedui.generated.resources.scheduled_cancel_title
+import agentic_inbox.sharedui.generated.resources.scheduled_empty_detail
+import agentic_inbox.sharedui.generated.resources.scheduled_empty_title
+import agentic_inbox.sharedui.generated.resources.scheduled_failed_was_due
+import agentic_inbox.sharedui.generated.resources.scheduled_load_error
+import agentic_inbox.sharedui.generated.resources.scheduled_no_recipient
+import agentic_inbox.sharedui.generated.resources.scheduled_no_subject
+import agentic_inbox.sharedui.generated.resources.scheduled_sending_now
+import agentic_inbox.sharedui.generated.resources.scheduled_sends
 import com.sonicstarsolutions.agentic.inbox.domain.model.ScheduledEmail
 import com.sonicstarsolutions.agentic.inbox.domain.model.ScheduledStatus
 import com.sonicstarsolutions.agentic.inbox.theme.ListRowDimens
+import com.sonicstarsolutions.agentic.inbox.ui.asStringOrNull
 import com.sonicstarsolutions.agentic.inbox.ui.components.AppBarTitle
 import com.sonicstarsolutions.agentic.inbox.ui.components.Postmark
 import com.sonicstarsolutions.agentic.inbox.ui.components.StatusPane
+import com.sonicstarsolutions.agentic.inbox.ui.rememberScheduleTimeLabels
 import com.sonicstarsolutions.agentic.inbox.util.EmailDayGrouper
 import com.sonicstarsolutions.agentic.inbox.util.ScheduleTimeFormatter
-import com.sonicstarsolutions.agentic.inbox.util.formatAttachmentSummary
+import com.sonicstarsolutions.agentic.inbox.ui.attachmentSummaryLabel
+import com.sonicstarsolutions.agentic.inbox.util.ScheduleTimeLabels
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
 
 /** Messages queued with "Send later", on the shared 72dp list grid. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -73,10 +93,11 @@ fun ScheduledScreen(
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.keepLive() }
     }
     val snackbarHostState = remember { SnackbarHostState() }
+    val messageText = state.message.asStringOrNull()
     var toCancel by remember { mutableStateOf<ScheduledEmail?>(null) }
 
     LaunchedEffect(state.message) {
-        state.message?.let {
+        messageText?.let {
             snackbarHostState.showSnackbar(it)
             viewModel.consumeMessage()
         }
@@ -85,14 +106,16 @@ fun ScheduledScreen(
     toCancel?.let { item ->
         AlertDialog(
             onDismissRequest = { toCancel = null },
-            title = { Text("Cancel scheduled message") },
-            text = { Text("It won't be sent, and its text can't be recovered.") },
+            title = { Text(safeStringResource(Res.string.scheduled_cancel_title)) },
+            text = { Text(safeStringResource(Res.string.scheduled_cancel_message)) },
             confirmButton = {
                 TextButton(onClick = { toCancel = null; viewModel.cancel(item) }) {
-                    Text("Cancel message", color = MaterialTheme.colorScheme.error)
+                    Text(safeStringResource(Res.string.scheduled_cancel_confirm), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { toCancel = null }) { Text("Keep") } },
+            dismissButton = {
+                TextButton(onClick = { toCancel = null }) { Text(safeStringResource(Res.string.action_keep)) }
+            },
         )
     }
 
@@ -101,9 +124,11 @@ fun ScheduledScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { AppBarTitle("Scheduled") },
+                title = { AppBarTitle(safeStringResource(Res.string.inbox_scheduled)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = safeStringResource(Res.string.action_back))
+                    }
                 },
             )
         },
@@ -113,16 +138,16 @@ fun ScheduledScreen(
 
             state.loadError != null -> StatusPane(
                 icon = Icons.Default.ErrorOutline,
-                title = "Couldn't load scheduled messages",
-                detail = state.loadError,
+                title = safeStringResource(Res.string.scheduled_load_error),
+                detail = state.loadError.asStringOrNull(),
                 modifier = Modifier.padding(padding),
-                action = { TextButton(onClick = viewModel::retry) { Text("Retry") } },
+                action = { TextButton(onClick = viewModel::retry) { Text(safeStringResource(Res.string.action_retry)) } },
             )
 
             state.items.isEmpty() -> StatusPane(
                 icon = Icons.Default.Schedule,
-                title = "Nothing scheduled",
-                detail = "Choose “Send later” in the composer to queue a message.",
+                title = safeStringResource(Res.string.scheduled_empty_title),
+                detail = safeStringResource(Res.string.scheduled_empty_detail),
                 modifier = Modifier.padding(padding),
             )
 
@@ -153,18 +178,18 @@ private fun ScheduledRow(item: ScheduledEmail, onCancel: () -> Unit) {
         Postmark(sendDay)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ListRowDimens.lineGap)) {
             Text(
-                text = item.to.ifBlank { "(no recipient)" },
+                text = item.to.ifBlank { safeStringResource(Res.string.scheduled_no_recipient) },
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = item.subject.ifBlank { "(no subject)" },
+                text = item.subject.ifBlank { safeStringResource(Res.string.scheduled_no_subject) },
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            formatAttachmentSummary(item.attachmentCount, item.attachmentSizeBytes)?.let { summary ->
+            attachmentSummaryLabel(item.attachmentCount, item.attachmentSizeBytes)?.let { summary ->
                 Text(
                     text = summary,
                     style = MaterialTheme.typography.bodySmall,
@@ -187,7 +212,11 @@ private fun ScheduledRow(item: ScheduledEmail, onCancel: () -> Unit) {
         // A message that is mid-send can't be cancelled, so it gets no button.
         if (item.status != ScheduledStatus.SENDING) {
             IconButton(onClick = onCancel) {
-                Icon(Icons.Default.Close, contentDescription = "Cancel scheduled message", modifier = Modifier.size(20.dp))
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = safeStringResource(Res.string.scheduled_cancel_title),
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
     }
@@ -197,7 +226,8 @@ private fun ScheduledRow(item: ScheduledEmail, onCancel: () -> Unit) {
  * navy text while it is going out right now. Always text, never color alone. */
 @Composable
 private fun StatusChip(item: ScheduledEmail) {
-    val text = statusLine(item)
+    val timeLabels = rememberScheduleTimeLabels()
+    val text = statusLine(item, timeLabels)
     if (item.status == ScheduledStatus.SENDING) {
         Text(
             text = text,
@@ -220,11 +250,12 @@ private fun StatusChip(item: ScheduledEmail) {
     }
 }
 
-private fun statusLine(item: ScheduledEmail): String {
-    val time = ScheduleTimeFormatter.format(item.sendAt)
+@Composable
+private fun statusLine(item: ScheduledEmail, labels: ScheduleTimeLabels): String {
+    val time = ScheduleTimeFormatter.format(item.sendAt, labels = labels)
     return when (item.status) {
-        ScheduledStatus.PENDING -> "Sends $time"
-        ScheduledStatus.SENDING -> "Sending now…"
-        ScheduledStatus.FAILED -> "Failed · was due $time"
+        ScheduledStatus.PENDING -> safeStringResource(Res.string.scheduled_sends, time)
+        ScheduledStatus.SENDING -> safeStringResource(Res.string.scheduled_sending_now)
+        ScheduledStatus.FAILED -> safeStringResource(Res.string.scheduled_failed_was_due, time)
     }
 }
