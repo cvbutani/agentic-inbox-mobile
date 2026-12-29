@@ -59,6 +59,10 @@ class ProcessOutboxUseCase(
     }
 
     private suspend fun sendLocked(message: OutboxMessage, nowMillis: Long): Result<Unit> {
+        message.payloadError?.let { error ->
+            outbox.markFailure(message.id, error, permanent = true, retryAtEpochMillis = null)
+            return Result.failure(IllegalStateException(error))
+        }
         val retryAt = message.retryAtEpochMillis
         if (retryAt != null && nowMillis < retryAt) {
             return Result.failure(OutboxRetryPendingException(retryAt - nowMillis))

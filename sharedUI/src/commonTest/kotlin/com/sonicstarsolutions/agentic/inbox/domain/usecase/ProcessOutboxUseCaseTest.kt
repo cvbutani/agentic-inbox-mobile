@@ -78,6 +78,26 @@ class ProcessOutboxUseCaseTest {
     }
 
     @Test
+    fun `a corrupt queued message is skipped automatically and fails permanently on manual retry`() = runTest {
+        val error = "Queued message is corrupt and can't be sent"
+        val corrupt = message().copy(
+            failedPermanently = true,
+            lastError = error,
+            payloadError = error,
+        )
+        val outbox = FakeOutboxRepository(initial = listOf(corrupt))
+        val emails = FakeEmailRepository()
+        val useCase = process(outbox, emails)
+
+        useCase.processAll()
+        val retry = useCase.send(corrupt)
+
+        assertTrue(emails.sendCalls.isEmpty(), "corrupt rows must never hit the network")
+        assertTrue(retry.isFailure)
+        assertTrue(outbox.failures.any { it.first == "m1" && it.second == error && it.third })
+    }
+
+    @Test
     fun `queued replies and forwards hit their original endpoints`() = runTest {
         val outbox = FakeOutboxRepository(
             initial = listOf(

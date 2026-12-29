@@ -2,6 +2,7 @@ package com.sonicstarsolutions.agentic.inbox.ui.inbox
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import com.sonicstarsolutions.agentic.inbox.domain.model.BulkAction
 import com.sonicstarsolutions.agentic.inbox.domain.model.BulkOutcome
@@ -329,6 +330,8 @@ class InboxViewModel(
             viewModelScope.launch {
                 try {
                     process?.processAll()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     _state.update { it.copy(errorMessage = e.message ?: e::class.simpleName.toString()) }
                 } finally {
@@ -343,6 +346,8 @@ class InboxViewModel(
             viewModelScope.launch {
                 try {
                     process.processAll()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     _state.update { it.copy(errorMessage = e.message ?: e::class.simpleName.toString()) }
                 }

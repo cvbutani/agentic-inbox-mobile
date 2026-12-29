@@ -72,6 +72,33 @@ class OutboxRepositoryImplTest {
     }
 
     @Test
+    fun `corrupt attachment payload surfaces a permanent failure instead of dropping files`() = runTest {
+        val dao = FakeOutboxDao()
+        val repository = OutboxRepositoryImpl(dao)
+        repository.enqueue(message())
+        dao.replaceRaw(dao.getById("m1")!!.copy(attachmentsJson = "[{\"filename\":\"a.txt\""))
+
+        val stored = assertNotNull(repository.get("m1"))
+
+        assertTrue(stored.failedPermanently)
+        assertEquals(stored.payloadError, stored.lastError)
+        assertTrue(stored.payloadError!!.contains("corrupt", ignoreCase = true))
+    }
+
+    @Test
+    fun `corrupt recipient JSON surfaces a permanent failure instead of sending to nobody`() = runTest {
+        val dao = FakeOutboxDao()
+        val repository = OutboxRepositoryImpl(dao)
+        repository.enqueue(message())
+        dao.replaceRaw(dao.getById("m1")!!.copy(toJson = "{not-json"))
+
+        val stored = assertNotNull(repository.get("m1"))
+
+        assertTrue(stored.failedPermanently)
+        assertTrue(stored.payloadError!!.contains("corrupt", ignoreCase = true))
+    }
+
+    @Test
     fun `markFailure records a permanent 4xx error`() = runTest {
         val repository = OutboxRepositoryImpl(FakeOutboxDao())
         repository.enqueue(message())

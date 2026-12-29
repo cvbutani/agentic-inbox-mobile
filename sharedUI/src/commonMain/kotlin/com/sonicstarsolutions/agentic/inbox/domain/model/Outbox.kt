@@ -25,4 +25,9 @@ data class OutboxMessage(
     val sendSucceeded: Boolean = false,
     /** Retry-After deadline (epoch millis); no attempt is made before this time. */
     val retryAtEpochMillis: Long? = null,
+    /**
+     * Set when the stored row can't be decoded intact (bad JSON or attachment bytes). Such a
+     * message is never sent and is surfaced as a permanent failure so the user can delete it.
+     */
+    val payloadError: String? = null,
 )

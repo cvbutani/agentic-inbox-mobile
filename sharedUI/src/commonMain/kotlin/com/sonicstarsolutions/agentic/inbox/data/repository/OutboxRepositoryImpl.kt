@@ -19,7 +19,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlin.io.encoding.Base64
 
 class OutboxRepositoryImpl(
@@ -56,12 +55,14 @@ class OutboxRepositoryImpl(
 private fun encodeStrings(values: List<String>): String =
     buildJsonArray { values.forEach { add(JsonPrimitive(it)) } }.toString()
 
-private fun decodeStrings(json: String): List<String> =
-    try {
-        (Json.parseToJsonElement(json) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
-    } catch (_: Exception) {
-        emptyList()
+private fun decodeStrings(json: String): List<String> {
+    val array = Json.parseToJsonElement(json) as? JsonArray
+        ?: throw IllegalArgumentException("addresses are not a JSON array")
+    return array.map { element ->
+        (element as? JsonPrimitive)?.contentOrNull
+            ?: throw IllegalArgumentException("address entry is not a string")
     }
+}
 
 private fun encodeAttachments(attachments: List<ComposeAttachment>): String =
     buildJsonArray {
@@ -76,19 +77,27 @@ private fun encodeAttachments(attachments: List<ComposeAttachment>): String =
         }
     }.toString()
 
-private fun decodeAttachments(json: String): List<ComposeAttachment> =
-    try {
-        val array = Json.parseToJsonElement(json) as? JsonArray ?: return emptyList()
-        array.mapNotNull { element ->
-            val obj = element as? JsonObject ?: return@mapNotNull null
-            val filename = obj["filename"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val mimeType = obj["mimeType"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val bytes = obj["bytes"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            ComposeAttachment(filename, mimeType, Base64.decode(bytes))
+private fun decodeAttachments(json: String): List<ComposeAttachment> {
+    val array = Json.parseToJsonElement(json) as? JsonArray
+        ?: throw IllegalArgumentException("attachments are not a JSON array")
+    return array.map { element ->
+        val obj = element as? JsonObject
+            ?: throw IllegalArgumentException("attachment entry is not an object")
+        val filename = obj.stringField("filename")
+        val mimeType = obj.stringField("mimeType")
+        val encoded = obj.stringField("bytes")
+        val bytes = try {
+            Base64.decode(encoded)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("attachment bytes are not valid base64: ${e.message}", e)
         }
-    } catch (_: Exception) {
-        emptyList()
+        ComposeAttachment(filename, mimeType, bytes)
     }
+}
+
+private fun JsonObject.stringField(name: String): String =
+    (this[name] as? JsonPrimitive)?.contentOrNull
+        ?: throw IllegalArgumentException("attachment field '$name' is missing or not a string")
 
 private fun OutboxMessage.toEntity(): OutboxEntity = OutboxEntity(
     id = id,
@@ -112,30 +121,54 @@ private fun OutboxMessage.toEntity(): OutboxEntity = OutboxEntity(
     retryAtEpochMillis = retryAtEpochMillis,
 )
 
-private fun OutboxEntity.toDomain(): OutboxMessage = OutboxMessage(
-    id = id,
-    mailboxId = mailboxId,
-    kind = when (kind) {
-        "REPLY" -> OutboxKind.REPLY
-        "FORWARD" -> OutboxKind.FORWARD
-        else -> OutboxKind.SEND
-    },
-    originalEmailId = originalEmailId,
-    request = ComposeEmailRequest(
-        fromEmail = fromEmail,
-        fromName = fromName,
-        to = decodeStrings(toJson),
-        cc = decodeStrings(ccJson),
-        bcc = decodeStrings(bccJson),
-        subject = subject,
-        body = body,
-        attachments = decodeAttachments(attachmentsJson),
-    ),
-    idempotencyKey = idempotencyKey,
-    createdAt = createdAt,
-    sourceDraftId = sourceDraftId,
-    lastError = lastError,
-    failedPermanently = failedPermanently,
-    sendSucceeded = sendSucceeded,
-    retryAtEpochMillis = retryAtEpochMillis,
+private fun OutboxEntity.toDomain(): OutboxMessage {
+    // Corrupt payloads must never be sent as a silently truncated message (e.g. without its files).
+    var payloadFailure: String? = null
+    val decoded = try {
+        DecodedRequest(
+            to = decodeStrings(toJson),
+            cc = decodeStrings(ccJson),
+            bcc = decodeStrings(bccJson),
+            attachments = decodeAttachments(attachmentsJson),
+        )
+    } catch (e: Exception) {
+        payloadFailure = "Queued message is corrupt and can't be sent: ${e.message ?: e::class.simpleName}"
+        null
+    }
+    val failure = payloadFailure
+    return OutboxMessage(
+        id = id,
+        mailboxId = mailboxId,
+        kind = when (kind) {
+            "REPLY" -> OutboxKind.REPLY
+            "FORWARD" -> OutboxKind.FORWARD
+            else -> OutboxKind.SEND
+        },
+        originalEmailId = originalEmailId,
+        request = ComposeEmailRequest(
+            fromEmail = fromEmail,
+            fromName = fromName,
+            to = decoded?.to.orEmpty(),
+            cc = decoded?.cc.orEmpty(),
+            bcc = decoded?.bcc.orEmpty(),
+            subject = subject,
+            body = body,
+            attachments = decoded?.attachments.orEmpty(),
+        ),
+        idempotencyKey = idempotencyKey,
+        createdAt = createdAt,
+        sourceDraftId = sourceDraftId,
+        lastError = failure ?: lastError,
+        failedPermanently = failedPermanently || failure != null,
+        sendSucceeded = sendSucceeded,
+        retryAtEpochMillis = retryAtEpochMillis,
+        payloadError = failure,
+    )
+}
+
+private class DecodedRequest(
+    val to: List<String>,
+    val cc: List<String>,
+    val bcc: List<String>,
+    val attachments: List<ComposeAttachment>,
 )

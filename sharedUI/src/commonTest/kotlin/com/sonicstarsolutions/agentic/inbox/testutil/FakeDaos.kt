@@ -113,6 +113,11 @@ class FakeOutboxDao : OutboxDao {
         rows.value = rows.value.filterNot { it.id == id }
     }
 
+    /** Replaces a stored row verbatim to simulate a corrupted payload in Room. */
+    suspend fun replaceRaw(row: OutboxEntity) {
+        rows.value = rows.value.map { if (it.id == row.id) row else it }
+    }
+
     override suspend fun markFailure(id: String, error: String?, permanent: Boolean, retryAtEpochMillis: Long?) {
         rows.value = rows.value.map { row ->
             if (row.id == id) {
