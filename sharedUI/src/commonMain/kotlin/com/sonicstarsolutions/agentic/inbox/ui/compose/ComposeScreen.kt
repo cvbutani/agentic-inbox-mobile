@@ -102,10 +102,14 @@ fun ComposeScreen(
     draftId: String? = null,
     /** Non-null when composing from the domain-wide "All inboxes": the sender is chosen from the domain's mailboxes. */
     domain: String? = null,
+    /** Token for text and files shared from another app; the ViewModel collects and applies it once. */
+    shareId: String? = null,
     modifier: Modifier = Modifier,
     onDone: () -> Unit = {},
     onCancel: () -> Unit = {},
-    viewModel: ComposeViewModel = koinViewModel { parametersOf(mailboxId, mode, emailId, threadId, draftId, domain) },
+    viewModel: ComposeViewModel = koinViewModel {
+        parametersOf(mailboxId, mode, emailId, threadId, draftId, domain, shareId)
+    },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showCcBcc by remember { mutableStateOf(false) }

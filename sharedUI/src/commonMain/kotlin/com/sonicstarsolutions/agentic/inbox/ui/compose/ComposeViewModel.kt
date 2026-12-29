@@ -10,6 +10,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
 import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxKind
 import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.ScheduleKind
+import com.sonicstarsolutions.agentic.inbox.domain.model.SharePayload
 import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.domain.model.displayName
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteDraftUseCase
@@ -134,6 +135,8 @@ class ComposeViewModel(
     /** Non-null when composing from the domain-wide "All inboxes": [mailboxId] is then blank and
      * the sending mailbox is chosen from this domain's mailboxes. */
     private val domain: String? = null,
+    /** Content shared from another app, applied as prefill once the sender is loaded. */
+    private val sharedContent: SharePayload? = null,
     private val newDraftId: () -> String = { Uuid.random().toString() },
     private val newIdempotencyKey: () -> String = { Uuid.random().toString() },
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
@@ -237,6 +240,7 @@ class ComposeViewModel(
                 }
             } else {
                 loadOriginalIfNeeded()
+                if (sharedContent != null) applySharedContent(sharedContent)
             }
         }
     }
@@ -271,6 +275,46 @@ class ComposeViewModel(
         )
         saveDraftUseCase(refreshed)
         return refreshed
+    }
+
+    /**
+     * Puts shared text into the body, files into attachments and any read problems into the
+     * error banner. Size limits come from [addAttachment] so a share gets exactly the same
+     * per-file and total cap as the attachment picker.
+     */
+    private fun applySharedContent(shared: SharePayload) {
+        val problems = shared.errors.toMutableList()
+        val subject = shared.subject?.trim().orEmpty()
+        val sharedText = shared.text?.trim().orEmpty()
+        if (subject.isNotEmpty() || sharedText.isNotEmpty()) {
+            // Through edit(): shared content is the user's message already, so switching the
+            // sender mailbox must keep it instead of replacing the body with a new signature.
+            edit { state ->
+                state.copy(
+                    subject = subject.ifEmpty { state.subject },
+                    body = if (sharedText.isNotEmpty()) {
+                        val signature = if (!signatureText.isNullOrBlank()) "\n\n-- \n$signatureText" else ""
+                        sharedText + signature
+                    } else {
+                        state.body
+                    },
+                )
+            }
+        }
+        shared.files.forEach { file ->
+            val before = _state.value.attachments.size
+            addAttachment(file.filename, file.mimeType, file.bytes)
+            if (_state.value.attachments.size == before) {
+                // addAttachment records why it refused; keep it even if a later file clears the banner.
+                _state.value.errorMessage?.let(problems::add)
+            }
+        }
+        if (shared.hasNoContent && shared.errors.isEmpty()) {
+            problems += "Nothing to share from that item."
+        }
+        if (problems.isNotEmpty()) {
+            _state.update { it.copy(errorMessage = problems.distinct().joinToString(" ")) }
+        }
     }
 
     /** Lists the domain's mailboxes as sender choices and picks the starting one. */

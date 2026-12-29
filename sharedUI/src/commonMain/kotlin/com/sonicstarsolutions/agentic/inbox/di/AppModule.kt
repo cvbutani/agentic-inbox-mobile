@@ -1,6 +1,10 @@
 package com.sonicstarsolutions.agentic.inbox.di
 
+import com.sonicstarsolutions.agentic.inbox.data.local.KSafeSharePayloadStore
+import com.sonicstarsolutions.agentic.inbox.data.local.SharePayloadStore
 import com.sonicstarsolutions.agentic.inbox.navigation.NotificationRouter
+import com.sonicstarsolutions.agentic.inbox.navigation.ShareRouter
+import eu.anifantakis.lib.ksafe.KSafe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -9,6 +13,8 @@ import org.koin.dsl.module
 
 private val coreModule = module {
     singleOf(::NotificationRouter)
+    single<SharePayloadStore> { KSafeSharePayloadStore(get<KSafe>()) }
+    single { ShareRouter(get<SharePayloadStore>()) }
     singleOf(::Greeter)
     // KSafe() has no commonMain constructor — each platform's factory (context needs vary)
     // is registered by that platform's own module (see androidMain/iosMain PlatformModule.kt).

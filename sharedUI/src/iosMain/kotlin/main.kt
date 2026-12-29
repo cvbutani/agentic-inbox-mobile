@@ -4,6 +4,8 @@ import androidx.compose.ui.window.ComposeUIViewController
 import com.sonicstarsolutions.agentic.inbox.App
 import com.sonicstarsolutions.agentic.inbox.di.initKoin
 import com.sonicstarsolutions.agentic.inbox.di.platformSettingsDataStoreModule
+import com.sonicstarsolutions.agentic.inbox.platform.ingestPendingShare
+import com.sonicstarsolutions.agentic.inbox.platform.ingestShareUrl
 import com.sonicstarsolutions.agentic.inbox.platform.setUpBackgroundMail
 import platform.UIKit.UIApplication
 import platform.UIKit.UIStatusBarStyleDarkContent
@@ -23,6 +25,19 @@ fun setUpKoin() {
 
 fun MainViewController(): UIViewController = ComposeUIViewController {
     App(onThemeChanged = { ThemeChanged(it) })
+}
+
+/** Handles `agenticinbox://compose?...` URLs forwarded by SwiftUI's `onOpenURL`. */
+fun handleShareUrl(url: String) {
+    ingestShareUrl(url)
+}
+
+/**
+ * Picks up a share the extension left in the App Group container when `extensionContext.open`
+ * failed, and cleans up orphaned share sessions. Called when the app becomes active.
+ */
+fun checkPendingShare() {
+    ingestPendingShare()
 }
 
 @Composable

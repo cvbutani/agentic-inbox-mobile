@@ -54,6 +54,9 @@ data class Compose(
     /** Set when composing from the domain-wide "All inboxes": the sender is then picked from the
      * domain's mailboxes rather than fixed by [mailboxId]. */
     val domain: String? = null,
+    /** Token for content shared from another app, collected from [ShareRouter] once. Null for
+     * an ordinary compose. */
+    val shareId: String? = null,
 ) : AppDestination
 
 /** App-level settings (backend, device preferences, about, sign out), as opposed to

@@ -12,6 +12,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import org.koin.compose.koinInject
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxesUseCase
 import com.sonicstarsolutions.agentic.inbox.ui.compose.ComposeMode
 import com.sonicstarsolutions.agentic.inbox.ui.compose.ComposeScreen
 import com.sonicstarsolutions.agentic.inbox.ui.inbox.InboxListDetailScreen
@@ -47,6 +48,33 @@ fun AppNavHost() {
         if (navigator.openMail(target) || backStack.firstOrNull() == Onboarding) router.consume()
     }
 
+    // Shared content travels the same way, but also needs a mailbox to compose from.
+    val shareRouter = koinInject<ShareRouter>()
+    val pendingShare by shareRouter.pending.collectAsState()
+    val getMailboxes = koinInject<GetMailboxesUseCase>()
+    LaunchedEffect(pendingShare, backStack.firstOrNull()) {
+        if (pendingShare == null) return@LaunchedEffect
+        val root = backStack.firstOrNull()
+        // Signed out, there is nowhere to compose from.
+        if (root == Onboarding) {
+            shareRouter.consume()
+            return@LaunchedEffect
+        }
+        // A tap while the splash screen is still deciding; retried when the root changes.
+        if (root == Splash) return@LaunchedEffect
+        // shareTargetFor returns null while the picker is the visible screen: its callbacks
+        // deliver the share once a mailbox is chosen. After sign-in the picker is always the
+        // root, so an inbox or thread pushed on top still wins.
+        var target = shareTargetFor(backStack.toList(), emptyList())
+        if (target == null) {
+            target = shareTargetFor(backStack.toList(), getMailboxes().getOrNull().orEmpty())
+        }
+        // No mailboxes yet — the picker's selection opens the share once one is chosen.
+        val selected = target ?: return@LaunchedEffect
+        val shareId = shareRouter.deliverPending() ?: return@LaunchedEffect
+        navigator.openShare(selected, shareId)
+    }
+
     NavDisplay(
         backStack = navigator.backStack,
         onBack = { navigator.goBack() },
@@ -71,10 +99,15 @@ fun AppNavHost() {
             entry<MailboxPicker> {
                 MailboxPickerScreen(
                     onMailboxSelected = { mailboxId, mailboxName ->
-                        navigator.goTo(Inbox(mailboxId, mailboxName))
+                        if (!openPendingShare(shareRouter, navigator, ShareTarget(mailboxId, mailboxName))) {
+                            navigator.goTo(Inbox(mailboxId, mailboxName))
+                        }
                     },
                     onAllInboxesSelected = { domain ->
-                        navigator.goTo(Inbox(mailboxId = "", mailboxName = "All inboxes", domain = domain))
+                        val target = ShareTarget("", "All inboxes", domain)
+                        if (!openPendingShare(shareRouter, navigator, target)) {
+                            navigator.goTo(Inbox(mailboxId = "", mailboxName = "All inboxes", domain = domain))
+                        }
                     },
                     onOpenSettings = { navigator.goTo(AppSettings) },
                 )
@@ -214,10 +247,19 @@ fun AppNavHost() {
                     threadId = key.threadId,
                     draftId = key.draftId,
                     domain = key.domain,
+                    shareId = key.shareId,
                     onDone = { navigator.goBack() },
                     onCancel = { navigator.goBack() },
                 )
             }
         },
     )
+}
+
+/** Opens a waiting share from the mailbox picker, when no mailbox was known on arrival. */
+private fun openPendingShare(router: ShareRouter, navigator: Navigator, target: ShareTarget): Boolean {
+    if (router.pending.value == null) return false
+    if (navigator.backStack.any { it == Splash || it == Onboarding }) return false
+    val shareId = router.deliverPending() ?: return false
+    return navigator.openShare(target, shareId)
 }
