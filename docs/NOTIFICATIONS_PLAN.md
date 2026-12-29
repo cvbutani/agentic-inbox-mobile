@@ -1,6 +1,6 @@
 # Plan: new-mail notifications by background polling
 
-Status: **All phases written. Android checked on an emulator; iOS compiles but has never been built in Xcode or run. Device testing is with the maintainer.** All four decisions accepted as recommended
+Status: **All phases written. Android checked on an emulator; iOS compiles and is ready for Xcode/device verification (see the Mac / iPhone checklist in Phase 4). Device testing is with the maintainer.** All four decisions accepted as recommended
 on 2026-11-30. Items marked **(verify)** are inferred from code and must be checked on a device.
 
 ## Why polling
@@ -222,16 +222,48 @@ Written, not run. How it landed:
 - Keychain needs no change: KSafe's documented default is readable after first unlock
   (`requireUnlockedDevice` is off), and the app writes with the plain `put`. Confirm on a device.
 
-Still to do on a Mac, with a **real iPhone** (the simulator rejects background task requests):
+Still to do on a Mac, with a **real iPhone** (the simulator rejects background task requests). The iOS
+background code now prints `[NewMail] …` lines to the Xcode console for registration, scheduling, task
+start/finish, notification delivery and taps, and a failed check is logged instead of escaping the
+background coroutine.
 
-1. Build in Xcode. The app should launch; a crash at launch means the task identifier in `Info.plist` and
-   `IosBackgroundMail.kt` differ.
-2. Turn notifications on, allow them, open one mailbox, then send it a new message from elsewhere.
-3. In Xcode, background the app, pause the debugger and run:
+#### Mac / iPhone verification checklist (issue #33)
+
+Prerequisites: a Mac with Xcode, the `iosApp` target signing for a real device (set your team/provisioning
+profile if the checked-in distribution profile is not available), an iPhone, and working app credentials
+for a test mailbox. On the iPhone, turn **Settings → General → Background App Refresh** on for Agentic Inbox
+and keep Low Power Mode off (it can suppress background refresh).
+
+1. **Build and launch.** Open `iosApp/iosApp.xcodeproj`, choose the `iosApp` scheme and the iPhone, then Run.
+   The app should reach the mailbox picker without crashing. A launch crash mentioning
+   `BGTaskSchedulerPermittedIdentifiers` means the task identifier is missing or mismatched. To double-check
+   the built bundle:
+   `plutil -p ~/Library/Developer/Xcode/DerivedData/*/Build/Products/Debug-iphoneos/"Agentic Inbox.app"/Info.plist | grep -A3 -E 'BGTaskSchedulerPermittedIdentifiers|UIBackgroundModes'`
+   It must contain `com.sonicstarsolutions.agentic.inbox.newmail` and `fetch`.
+2. **Turn notifications on.** In App Settings, enable Notifications and allow the iOS prompt. The console
+   should show `[NewMail] iOS background mail registered for com.sonicstarsolutions.agentic.inbox.newmail: true`.
+   Opening the mailbox picker or changing the setting should log a scheduled refresh; if it logs
+   `BGTaskScheduler rejected…`, the simulator is being used or Background App Refresh is off.
+3. **Set the baseline.** Open the test mailbox's Inbox once (the first background check only records a
+   baseline and must not flood old mail). Background the app (Home, not force-quit), then send a new message
+   to that mailbox from another account.
+4. **Simulate a background refresh.** With the app backgrounded and the debugger attached, pause and run:
    `e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"com.sonicstarsolutions.agentic.inbox.newmail"]`
-   then resume. A notification should appear.
-4. Tap it with the app in the background, and again after swiping the app away: both should open the thread.
-5. Lock the phone and repeat step 3 to confirm the credentials are readable.
+   then resume. Expect console lines for `background refresh started`, `background check finished`, and
+   `posted … notification(s)`, followed by a notification with the sender and subject.
+5. **Tap navigation.** Tap the notification with the app in the background: the thread should open, with the
+   Inbox and mailbox picker behind it. Repeat after swiping the app away (cold launch from the notification):
+   it should still open the same thread. A summary notification (>5 new messages) should open the mailbox's
+   Inbox instead.
+6. **Locked device.** After one unlock since boot, lock the iPhone and repeat step 4 while it is locked. The
+   fetch should still succeed (credentials are readable after first unlock via KSafe's Keychain defaults) and
+   the notification should appear. If it fails, inspect the console for the check error and confirm the
+   Keychain accessibility item is not `WhenUnlocked`.
+7. **More than five messages.** Send six unread messages to the test mailbox and run a check; expect one
+   summary notification ("6 new messages") rather than six individual alerts.
+
+Record the result on issue #33 before closing it. If any step fails, capture the `[NewMail]` console output and
+whether the failure is launch, scheduling, fetch/credentials or tap navigation.
 
 ### Phase 5: Docs (an hour)
 

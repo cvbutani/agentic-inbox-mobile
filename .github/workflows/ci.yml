@@ -41,3 +41,30 @@ jobs:
           name: test-report
           path: sharedUI/build/reports/tests
           if-no-files-found: ignore
+
+  ios:
+    name: iOS compile
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Compile both Kotlin/Native iOS targets so iosMain changes can't merge without building.
+      - name: Compile shared iOS targets
+        run: ./gradlew :sharedUI:compileKotlinIosArm64 :sharedUI:compileKotlinIosSimulatorArm64
+
+      # Also link the final Xcode app against the generated SharedUI framework. The project
+      # configures iosArm64 and iosSimulatorArm64 only, so build the arm64 simulator slice.
+      - name: Build iosApp for iPhone simulator
+        run: xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -sdk iphonesimulator -configuration Debug -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES build CODE_SIGNING_ALLOWED=NO

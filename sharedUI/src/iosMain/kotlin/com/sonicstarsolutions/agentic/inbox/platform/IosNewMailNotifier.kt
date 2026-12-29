@@ -22,10 +22,14 @@ class IosNewMailNotifier(private val permission: NotificationPermission) : NewMa
     private val center get() = UNUserNotificationCenter.currentNotificationCenter()
 
     override suspend fun notify(batch: NewMailBatch) {
-        if (!permission.isGranted()) return
+        if (!permission.isGranted()) {
+            println("[NewMail] not notifying ${batch.mailboxId}: permission not granted")
+            return
+        }
         // iOS groups by thread itself, so a heading is only needed when nothing is listed.
         val notices = if (batch.showIndividually) batch.notices() else listOf(batch.summary())
         notices.forEach { add(batch, it) }
+        println("[NewMail] posted ${notices.size} notification(s) for ${batch.mailboxId}")
     }
 
     private suspend fun add(batch: NewMailBatch, notice: NewMailNotice): Unit = suspendCoroutine { continuation ->
@@ -56,6 +60,7 @@ class IosNewMailNotifier(private val permission: NotificationPermission) : NewMa
             if (error == null) {
                 continuation.resume(Unit)
             } else {
+                println("[NewMail] couldn't post notification: ${error.localizedDescription}")
                 // The checker then keeps its watermark and tries again.
                 continuation.resumeWithException(IllegalStateException(error.localizedDescription))
             }
