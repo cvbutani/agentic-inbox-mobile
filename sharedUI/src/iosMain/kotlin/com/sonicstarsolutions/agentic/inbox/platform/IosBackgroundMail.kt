@@ -21,6 +21,7 @@ import platform.BackgroundTasks.BGAppRefreshTaskRequest
 import platform.BackgroundTasks.BGTask
 import platform.BackgroundTasks.BGTaskScheduler
 import platform.Foundation.NSDate
+import platform.Foundation.NSLock
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSUserDefaults
@@ -49,29 +50,50 @@ private const val KEY_NOT_BEFORE = "newMail.notBefore"
 /**
  * Asks iOS for background app refreshes. The interval is only a floor: the system decides when,
  * and whether, a run happens. Each request runs once, so every run submits the next one.
+ *
+ * Scheduling and cancellation are serialized by [lock]: a run that reads the stored interval
+ * while the user turns notifications off must not write that interval back and re-arm a refresh
+ * nobody asked for. [scheduleNext] re-checks the stored interval under the lock before it
+ * submits, and [cancel] removes it under the same lock.
  */
 class IosNewMailScheduler : NewMailScheduler {
 
     private val defaults get() = NSUserDefaults.standardUserDefaults
+    private val lock = NSLock()
 
     override fun schedule(intervalMinutes: Int) {
-        val previousInterval = defaults.integerForKey(KEY_INTERVAL).toInt().takeIf { it > 0 }
-        val previous = defaults.doubleForKey(KEY_NOT_BEFORE).toLong().takeIf { it > 0 }
-        val now = Clock.System.now().toEpochMilliseconds()
-        submit(intervalMinutes, nextRunNotBefore(now, intervalMinutes, previousInterval, previous))
+        lock.lock()
+        try {
+            val previousInterval = defaults.integerForKey(KEY_INTERVAL).toInt().takeIf { it > 0 }
+            val previous = defaults.doubleForKey(KEY_NOT_BEFORE).toLong().takeIf { it > 0 }
+            val now = Clock.System.now().toEpochMilliseconds()
+            submit(intervalMinutes, nextRunNotBefore(now, intervalMinutes, previousInterval, previous))
+        } finally {
+            lock.unlock()
+        }
     }
 
     /** Submits the run after this one; nothing if checks were turned off meanwhile. */
     fun scheduleNext() {
-        val interval = defaults.integerForKey(KEY_INTERVAL).toInt()
-        if (interval > 0) {
-            submit(interval, Clock.System.now().toEpochMilliseconds() + interval * 60_000L)
+        lock.lock()
+        try {
+            val interval = defaults.integerForKey(KEY_INTERVAL).toInt()
+            if (interval > 0) {
+                submit(interval, Clock.System.now().toEpochMilliseconds() + interval * 60_000L)
+            }
+        } finally {
+            lock.unlock()
         }
     }
 
     override fun cancel() {
-        defaults.removeObjectForKey(KEY_INTERVAL)
-        defaults.removeObjectForKey(KEY_NOT_BEFORE)
+        lock.lock()
+        try {
+            defaults.removeObjectForKey(KEY_INTERVAL)
+            defaults.removeObjectForKey(KEY_NOT_BEFORE)
+        } finally {
+            lock.unlock()
+        }
         BGTaskScheduler.sharedScheduler.cancelTaskRequestWithIdentifier(TASK_ID)
     }
 
