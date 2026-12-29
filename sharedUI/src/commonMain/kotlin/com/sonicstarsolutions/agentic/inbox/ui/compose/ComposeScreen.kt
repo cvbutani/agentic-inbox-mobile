@@ -21,12 +21,17 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FormatBold
+import androidx.compose.material.icons.filled.FormatItalic
+import androidx.compose.material.icons.filled.FormatQuote
+import androidx.compose.material.icons.filled.InsertLink
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
@@ -63,16 +68,21 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sonicstarsolutions.agentic.inbox.domain.model.Contact
+import com.sonicstarsolutions.agentic.inbox.util.RichTextAction
+import com.sonicstarsolutions.agentic.inbox.util.RichTextEditing
 import com.sonicstarsolutions.agentic.inbox.ui.components.ErrorBanner
 import com.sonicstarsolutions.agentic.inbox.theme.ListRowDimens
 import com.sonicstarsolutions.agentic.inbox.ui.components.InitialsAvatar
@@ -248,8 +258,37 @@ fun ComposeScreen(
                 imeAction = ImeAction.Next,
             )
             val nextField = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) })
+            var bodyField by remember { mutableStateOf(TextFieldValue(state.body)) }
+            // Values the editor has handed to the ViewModel but whose state echo may not have
+            // arrived yet. A state value equal to one of these is an echo, not an external change.
+            val emittedBodies = remember { ArrayDeque<String>() }
+            // External body changes (prefill arriving, sender signature swap) replace the editor
+            // text; ordinary typing echoes are ignored so fast typing never loses characters or
+            // jumps the cursor to the end.
+            LaunchedEffect(state.body) {
+                val current = state.body
+                val emittedIndex = emittedBodies.indexOf(current)
+                if (emittedIndex >= 0) {
+                    emittedBodies.removeAt(emittedIndex)
+                } else if (bodyField.text != current) {
+                    emittedBodies.clear()
+                    bodyField = TextFieldValue(current, selection = TextRange(current.length))
+                }
+            }
+            val applyFormatting: (RichTextAction) -> Unit = { action ->
+                val result = RichTextEditing.apply(
+                    action,
+                    bodyField.text,
+                    bodyField.selection.start,
+                    bodyField.selection.end,
+                )
+                bodyField = TextFieldValue(result.text, TextRange(result.selectionStart, result.selectionEnd))
+                emittedBodies.addLast(result.text)
+                while (emittedBodies.size > 32) emittedBodies.removeFirst()
+                viewModel.onBodyChanged(result.text)
+            }
 
-            // Capped and centered on wide windows — full-bleed single-line fields on a tablet
+            // Capped and centered on wide windows - full-bleed single-line fields on a tablet
             // read as a stretched phone layout, not a composer.
             Box(
                 modifier = Modifier
@@ -361,9 +400,22 @@ fun ComposeScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
 
+                RichTextToolbar(
+                    enabled = !state.sending,
+                    onAction = applyFormatting,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
                 TextField(
-                    value = state.body,
-                    onValueChange = viewModel::onBodyChanged,
+                    value = bodyField,
+                    onValueChange = { value ->
+                        bodyField = value
+                        if (value.text != state.body) {
+                            emittedBodies.addLast(value.text)
+                            while (emittedBodies.size > 32) emittedBodies.removeFirst()
+                            viewModel.onBodyChanged(value.text)
+                        }
+                    },
                     placeholder = { Text("Compose email") },
                     colors = borderlessFieldColors(),
                     // Stops above the Send button, so its last line is never underneath it.
@@ -375,8 +427,40 @@ fun ComposeScreen(
     }
 }
 
+/** Formatting controls for the markdown-style body editor. Each button works on the current
+ * selection (wrapping it, toggling a line prefix, or inserting a link). */
+@Composable
+private fun RichTextToolbar(
+    enabled: Boolean,
+    onAction: (RichTextAction) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FormatButton(Icons.Default.FormatBold, "Bold", RichTextAction.BOLD, enabled, onAction)
+        FormatButton(Icons.Default.FormatItalic, "Italic", RichTextAction.ITALIC, enabled, onAction)
+        FormatButton(Icons.AutoMirrored.Filled.FormatListBulleted, "Bulleted list", RichTextAction.BULLET_LIST, enabled, onAction)
+        FormatButton(Icons.Default.FormatQuote, "Quote", RichTextAction.QUOTE, enabled, onAction)
+        FormatButton(Icons.Default.InsertLink, "Insert link", RichTextAction.LINK, enabled, onAction)
+    }
+}
+
+@Composable
+private fun FormatButton(
+    icon: ImageVector,
+    description: String,
+    action: RichTextAction,
+    enabled: Boolean,
+    onAction: (RichTextAction) -> Unit,
+) {
+    IconButton(onClick = { onAction(action) }, enabled = enabled) {
+        Icon(icon, contentDescription = description, modifier = Modifier.size(20.dp))
+    }
+}
+
 /** One borderless single-line field row: an optional muted prefix label ("To"), the input, and
- * an optional trailing control — the shape every recipient/subject row shares. */
+ * an optional trailing control - the shape every recipient/subject row shares. */
 @Composable
 private fun ComposeFieldRow(
     value: String,
