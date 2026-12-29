@@ -87,14 +87,16 @@ class IosNewMailScheduler : NewMailScheduler {
     }
 
     override fun cancel() {
+        // The task cancellation stays inside the lock: a concurrent schedule() must not be able to
+        // submit a request that this cancellation then removes while the interval is still stored.
         lock.lock()
         try {
             defaults.removeObjectForKey(KEY_INTERVAL)
             defaults.removeObjectForKey(KEY_NOT_BEFORE)
+            BGTaskScheduler.sharedScheduler.cancelTaskRequestWithIdentifier(TASK_ID)
         } finally {
             lock.unlock()
         }
-        BGTaskScheduler.sharedScheduler.cancelTaskRequestWithIdentifier(TASK_ID)
     }
 
     private fun submit(intervalMinutes: Int, notBefore: Long) {
