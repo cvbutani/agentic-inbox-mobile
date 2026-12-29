@@ -62,7 +62,9 @@ class SyncDraftUseCase(
     suspend fun delete(draftId: String, mailboxId: String? = null) {
         val deletion = localMutex.withLock {
             val draft = drafts.get(draftId)
-            val resolvedMailbox = mailboxId ?: draft?.mailboxId
+            // The row's own mailbox wins; the parameter is only a fallback for server drafts that
+            // were never saved locally (and so have no row to say which mailbox they belong to).
+            val resolvedMailbox = draft?.mailboxId?.takeIf { it.isNotBlank() } ?: mailboxId
             if (draft != null) drafts.delete(draftId)
             if (resolvedMailbox != null) {
                 drafts.queueDeletion(resolvedMailbox, draftId)

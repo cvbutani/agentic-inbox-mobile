@@ -141,6 +141,16 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
                 "`mailboxId` TEXT NOT NULL, " +
                 "PRIMARY KEY(`draftId`))",
         )
+        // Pre-sync EDIT_DRAFT rows stored the edited server draft's id in originalEmailId while
+        // their local id was a freshly minted UUID. Re-key them to the server draft id so the
+        // queued push updates that draft instead of creating a duplicate, and drop the bogus
+        // reply-target value (it was the draft itself, not the message being replied to).
+        connection.execSQL(
+            "UPDATE OR REPLACE `drafts` " +
+                "SET `id` = `originalEmailId`, `originalEmailId` = NULL, " +
+                "`serverSynced` = 1, `pendingSync` = 1 " +
+                "WHERE `mode` = 'EDIT_DRAFT' AND `originalEmailId` IS NOT NULL AND `originalEmailId` != `id`",
+        )
     }
 }
 

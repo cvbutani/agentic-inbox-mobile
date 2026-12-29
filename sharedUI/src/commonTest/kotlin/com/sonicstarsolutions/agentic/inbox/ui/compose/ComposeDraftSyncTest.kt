@@ -252,6 +252,7 @@ class ComposeDraftSyncTest {
         assertEquals("Web subject", pushed.subject)
     }
 
+
     @Test
     fun `queuing an EDIT_DRAFT send offline leaves the server draft for outbox cleanup`() = runTest {
         val drafts = FakeDraftRepository()

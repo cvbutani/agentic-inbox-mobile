@@ -21,13 +21,19 @@ class SyncDraftUseCaseTest {
         serverSynced: Boolean = false,
         pendingSync: Boolean = true,
         body: String = "Hello",
+        mode: String = "NEW",
+        originalEmailId: String? = null,
+        threadId: String? = null,
+        mailboxId: String = "mb1",
     ) = Draft(
         id = id,
-        mailboxId = "mb1",
+        mailboxId = mailboxId,
         to = "bob@example.dev",
         subject = "Subject",
         body = body,
-        mode = "NEW",
+        mode = mode,
+        originalEmailId = originalEmailId,
+        threadId = threadId,
         updatedAt = updatedAt,
         serverSynced = serverSynced,
         pendingSync = pendingSync,
@@ -228,6 +234,23 @@ class SyncDraftUseCaseTest {
         assertNull(drafts.get("d1"))
         assertTrue(drafts.pendingDeletions("mb1").isEmpty())
     }
+
+    @Test
+    fun `delete uses the draft row's own mailbox over the caller's mailbox`() = runTest {
+        val drafts = FakeDraftRepository(
+            initial = listOf(draft(mailboxId = "mb2", serverSynced = true, pendingSync = false)),
+        )
+        val remote = FakeDraftSyncRepository()
+        val sync = SyncDraftUseCase(drafts, remote)
+        val delete = DeleteDraftUseCase(drafts, sync)
+
+        delete("d1", "mb1")
+
+        assertEquals(listOf("mb2" to "d1"), remote.deleteCalls)
+        assertNull(drafts.get("d1"))
+        assertTrue(drafts.pendingDeletions("mb2").isEmpty())
+    }
+
 
     @Test
     fun `deleteLocalOnly removes the row without a tombstone or server delete`() = runTest {
