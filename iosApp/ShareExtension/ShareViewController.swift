@@ -29,13 +29,18 @@ final class ShareViewController: UIViewController {
         // Files first: a shared ".txt" conforms to plain text too, but it is a file the user
         // expects to be attached, not text pasted into the body. Only a provider that is not
         // file-backed counts as text.
-        let kinds = providers.map { provider -> (provider, ShareProviderClassifier.kind(
-            suggestedName: provider.suggestedName,
-            conformsToFileURL: provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier),
-            conformsToPlainText: provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
-            conformsToURL: provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
-            registeredTypes: provider.registeredTypeIdentifiers
-        )) }
+        let kinds = providers.map { provider in
+            (
+                provider,
+                ShareProviderClassifier.kind(
+                    suggestedName: provider.suggestedName,
+                    conformsToFileURL: provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier),
+                    conformsToPlainText: provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
+                    conformsToURL: provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
+                    registeredTypes: provider.registeredTypeIdentifiers
+                )
+            )
+        }
         let fileProviders = kinds.filter { $0.1 == .file }.map { $0.0 }
         let textProviders = kinds.filter { $0.1 == .text }.map { $0.0 }
         let urlProviders = kinds.filter { $0.1 == .url }.map { $0.0 }

@@ -12,6 +12,12 @@ import com.sonicstarsolutions.agentic.inbox.navigation.NotificationRouter
 import kotlin.concurrent.Volatile
 import kotlin.time.Clock
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCObjectVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.value
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +29,7 @@ import platform.BackgroundTasks.BGTask
 import platform.BackgroundTasks.BGTaskScheduler
 import platform.Foundation.NSDate
 import platform.Foundation.NSLock
+import platform.Foundation.NSError
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSUserDefaults
@@ -98,6 +105,7 @@ class IosNewMailScheduler : NewMailScheduler {
             defaults.removeObjectForKey(KEY_INTERVAL)
             defaults.removeObjectForKey(KEY_NOT_BEFORE)
             BGTaskScheduler.sharedScheduler.cancelTaskRequestWithIdentifier(TASK_ID)
+            println("[NewMail] background refresh cancelled")
         } finally {
             lock.unlock()
         }
@@ -109,8 +117,18 @@ class IosNewMailScheduler : NewMailScheduler {
         val request = BGAppRefreshTaskRequest(identifier = TASK_ID)
         request.earliestBeginDate = NSDate.dateWithTimeIntervalSince1970(notBefore / 1000.0)
         // Fails on the simulator and when Background App Refresh is off; there is nothing to do
-        // then but ask again at the next change.
-        BGTaskScheduler.sharedScheduler.submitTaskRequest(request, error = null)
+        // then but ask again at the next change. Capture NSError so a Mac/device test can log the
+        // real reason a submission was rejected instead of guessing.
+        memScoped {
+            val error = alloc<ObjCObjectVar<NSError?>>()
+            val submitted = BGTaskScheduler.sharedScheduler.submitTaskRequest(request, error.ptr)
+            if (submitted) {
+                println("[NewMail] background refresh scheduled: interval=${intervalMinutes}m, earliest=$notBefore")
+            } else {
+                val reason = error.value?.localizedDescription ?: "unknown error"
+                println("[NewMail] BGTaskScheduler rejected the refresh request: $reason")
+            }
+        }
     }
 }
 
@@ -175,7 +193,12 @@ private class MailNotificationDelegate(
             }
             return
         }
-        if (actionId == UNNotificationDefaultActionIdentifier) target?.let(router::open)
+        if (actionId == UNNotificationDefaultActionIdentifier) {
+            target?.let {
+                println("[NewMail] notification tapped: mailbox=${it.mailboxId}, email=${it.emailId}, thread=${it.threadId}")
+                router.open(it)
+            }
+        }
         withCompletionHandler()
     }
 }
@@ -206,21 +229,40 @@ fun setUpBackgroundMail() {
         UNUserNotificationCenter.currentNotificationCenter().delegate = it
     }
 
-    BGTaskScheduler.sharedScheduler.registerForTaskWithIdentifier(TASK_ID, usingQueue = null) { task ->
+    val registered = BGTaskScheduler.sharedScheduler.registerForTaskWithIdentifier(TASK_ID, usingQueue = null) { task ->
         if (task != null) runCheck(task, scope)
     }
+    println("[NewMail] iOS background mail registered for $TASK_ID: $registered")
 }
 
 private fun runCheck(task: BGTask, scope: CoroutineScope) {
     val koin = KoinPlatform.getKoin()
+    println("[NewMail] background refresh started")
     // First, so a run that is cut short does not end the chain.
     koin.get<IosNewMailScheduler>().scheduleNext()
 
     var succeeded = false
     val job = scope.launch {
-        succeeded = koin.get<RunBackgroundMailCheckUseCase>()() != CheckResult.Failed
+        succeeded = try {
+            val result = koin.get<RunBackgroundMailCheckUseCase>()()
+            println("[NewMail] background check finished: $result")
+            result != CheckResult.Failed
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Never let a failed check escape the background coroutine and crash the process.
+            println("[NewMail] background check threw: $e")
+            false
+        }
     }
-    task.expirationHandler = { job.cancel() }
+    task.expirationHandler = {
+        println("[NewMail] background refresh expired before it finished")
+        job.cancel()
+    }
     // The one place the task is completed, however the job ended.
-    job.invokeOnCompletion { cause -> task.setTaskCompletedWithSuccess(cause == null && succeeded) }
+    job.invokeOnCompletion { cause ->
+        val success = cause == null && succeeded
+        println("[NewMail] background refresh completed: success=$success")
+        task.setTaskCompletedWithSuccess(success)
+    }
 }
