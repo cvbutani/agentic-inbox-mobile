@@ -120,7 +120,7 @@ class SyncDraftUseCase(
         }
         if (result.isSuccess) {
             localMutex.withLock { drafts.markSynced(draft.id, draft.updatedAt) }
-        } else if (draft.serverSynced && result.exceptionOrNull()?.isDraftConflict() == true) {
+        } else if (result.exceptionOrNull()?.isDraftConflict() == true) {
             // The id now belongs to a message that is no longer a draft (e.g. sent from web).
             // Keep the local copy as a terminal conflict instead of retrying forever.
             localMutex.withLock { drafts.markSyncConflict(draft.id, draft.updatedAt) }
