@@ -76,6 +76,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.FolderRepository
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
+import kotlin.time.Clock
 
 val useCaseModule = module {
     singleOf(::ObserveCredentialsUseCase)
@@ -160,7 +161,16 @@ val useCaseModule = module {
     singleOf(::EnqueueOutboxMessageUseCase)
     singleOf(::ObserveOutboxUseCase)
     singleOf(::DeleteOutboxMessageUseCase)
-    singleOf(::ProcessOutboxUseCase)
+    single {
+        ProcessOutboxUseCase(
+            outbox = get(),
+            sendEmail = get(),
+            replyEmail = get(),
+            forwardEmail = get(),
+            deleteEmail = get(),
+            now = { Clock.System.now().toEpochMilliseconds() },
+        )
+    }
     singleOf(::GetMailboxSettingsUseCase)
     singleOf(::GetDomainSettingsUseCase)
     singleOf(::UpdateDomainSettingsUseCase)

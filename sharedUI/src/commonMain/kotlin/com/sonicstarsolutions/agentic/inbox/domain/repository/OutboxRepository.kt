@@ -10,5 +10,8 @@ interface OutboxRepository {
     suspend fun getAll(): List<OutboxMessage>
     suspend fun get(id: String): OutboxMessage?
     suspend fun delete(id: String)
-    suspend fun markFailure(id: String, error: String?, permanent: Boolean)
+
+    suspend fun markFailure(id: String, error: String?, permanent: Boolean, retryAtEpochMillis: Long? = null)
+
+    suspend fun markAwaitingCleanup(id: String, error: String?, retryAtEpochMillis: Long? = null)
 }

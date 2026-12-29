@@ -16,9 +16,13 @@ data class OutboxMessage(
     val request: ComposeEmailRequest,
     val idempotencyKey: String,
     val createdAt: Long,
-    /** The draft whose server row should be removed after this message goes out (EDIT_DRAFT). */
+    /** The server draft row to remove after this message goes out (EDIT_DRAFT). */
     val sourceDraftId: String? = null,
     val lastError: String? = null,
     /** A permanent 4xx failure - kept for the user to retry/delete, skipped by auto-retry. */
     val failedPermanently: Boolean = false,
+    /** The send reached the server; only [sourceDraftId] cleanup remains. */
+    val sendSucceeded: Boolean = false,
+    /** Retry-After deadline (epoch millis); no attempt is made before this time. */
+    val retryAtEpochMillis: Long? = null,
 )

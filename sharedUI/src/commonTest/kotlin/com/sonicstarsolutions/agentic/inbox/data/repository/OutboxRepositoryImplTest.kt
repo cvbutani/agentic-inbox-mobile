@@ -76,7 +76,7 @@ class OutboxRepositoryImplTest {
         val repository = OutboxRepositoryImpl(FakeOutboxDao())
         repository.enqueue(message())
 
-        repository.markFailure("m1", "Bad recipient", permanent = true)
+        repository.markFailure("m1", "Bad recipient", permanent = true, retryAtEpochMillis = null)
 
         val stored = repository.get("m1")!!
         assertEquals("Bad recipient", stored.lastError)
@@ -88,8 +88,23 @@ class OutboxRepositoryImplTest {
         val repository = OutboxRepositoryImpl(FakeOutboxDao())
         repository.enqueue(message().copy(lastError = null))
 
-        repository.markFailure("m1", "offline", permanent = false)
+        repository.markFailure("m1", "offline", permanent = false, retryAtEpochMillis = 31_000L)
 
-        assertFalse(repository.get("m1")!!.failedPermanently)
+        val stored = repository.get("m1")!!
+        assertFalse(stored.failedPermanently)
+        assertEquals(31_000L, stored.retryAtEpochMillis)
+    }
+
+    @Test
+    fun `send success persists awaiting-cleanup state and retry deadline`() = runTest {
+        val repository = OutboxRepositoryImpl(FakeOutboxDao())
+        repository.enqueue(message().copy(lastError = null))
+
+        repository.markAwaitingCleanup("m1", "cleanup offline", retryAtEpochMillis = 42_000L)
+
+        val stored = repository.get("m1")!!
+        assertTrue(stored.sendSucceeded)
+        assertEquals("cleanup offline", stored.lastError)
+        assertEquals(42_000L, stored.retryAtEpochMillis)
     }
 }

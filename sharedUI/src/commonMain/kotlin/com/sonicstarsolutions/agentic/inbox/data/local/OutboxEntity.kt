@@ -25,4 +25,6 @@ data class OutboxEntity(
     val sourceDraftId: String?,
     val lastError: String?,
     val failedPermanently: Boolean,
+    val sendSucceeded: Boolean,
+    val retryAtEpochMillis: Long?,
 )

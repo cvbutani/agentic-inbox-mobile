@@ -22,6 +22,9 @@ interface OutboxDao {
     @Query("DELETE FROM outbox WHERE id = :id")
     suspend fun deleteById(id: String)
 
-    @Query("UPDATE outbox SET lastError = :error, failedPermanently = :permanent WHERE id = :id")
-    suspend fun markFailure(id: String, error: String?, permanent: Boolean)
+    @Query("UPDATE outbox SET lastError = :error, failedPermanently = :permanent, retryAtEpochMillis = :retryAtEpochMillis WHERE id = :id")
+    suspend fun markFailure(id: String, error: String?, permanent: Boolean, retryAtEpochMillis: Long?)
+
+    @Query("UPDATE outbox SET sendSucceeded = 1, failedPermanently = 0, lastError = :error, retryAtEpochMillis = :retryAtEpochMillis WHERE id = :id")
+    suspend fun markAwaitingCleanup(id: String, error: String?, retryAtEpochMillis: Long?)
 }

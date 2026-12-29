@@ -44,12 +44,17 @@ class ProcessOutboxUseCaseTest {
         sourceDraftId = sourceDraftId,
     )
 
-    private fun process(outbox: FakeOutboxRepository, emails: FakeEmailRepository) = ProcessOutboxUseCase(
+    private fun process(
+        outbox: FakeOutboxRepository,
+        emails: FakeEmailRepository,
+        now: () -> Long = { 0L },
+    ) = ProcessOutboxUseCase(
         outbox = outbox,
         sendEmail = SendEmailUseCase(emails),
         replyEmail = ReplyEmailUseCase(emails),
         forwardEmail = ForwardEmailUseCase(emails),
         deleteEmail = DeleteEmailUseCase(emails),
+        now = now,
     )
 
     @Test
@@ -127,6 +132,77 @@ class ProcessOutboxUseCaseTest {
         // The user can still tap Retry manually after fixing the cause.
         emails.sendResult = Result.success(Unit)
         assertTrue(process(outbox, emails).send(failed).isSuccess)
+        assertNull(outbox.get("m1"))
+    }
+
+    @Test
+    fun `429 Retry-After blocks auto and manual retries until the deadline passes`() = runTest {
+        var now = 1_000L
+        val outbox = FakeOutboxRepository(initial = listOf(message(idempotencyKey = "rate-key")))
+        val emails = FakeEmailRepository(
+            sendResult = Result.failure(ApiException(429, "Try again in 30 seconds", retryAfterSeconds = 30)),
+        )
+        val processor = process(outbox, emails, now = { now })
+
+        processor.processAll()
+
+        val queued = outbox.get("m1")!!
+        assertFalse(queued.failedPermanently)
+        assertEquals(31_000L, queued.retryAtEpochMillis)
+        assertEquals(1, emails.sendCalls.size)
+
+        now = 30_999L
+        processor.processAll()
+        assertEquals(1, emails.sendCalls.size, "auto retry must wait for Retry-After")
+
+        val manual = processor.send(queued, nowMillis = 30_999L)
+        assertTrue(manual.isFailure)
+        assertTrue(manual.exceptionOrNull() is OutboxRetryPendingException)
+        assertEquals(1, emails.sendCalls.size, "manual Retry must also wait for Retry-After")
+
+        now = 31_000L
+        emails.sendResult = Result.success(Unit)
+        processor.processAll()
+        assertEquals(2, emails.sendCalls.size)
+        assertNull(outbox.get("m1"))
+    }
+
+    @Test
+    fun `failed draft cleanup after a successful send stays queued and retries only cleanup`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(message(sourceDraftId = "draft-1")))
+        val emails = FakeEmailRepository().apply {
+            deleteResult = Result.failure(IllegalStateException("cleanup offline"))
+        }
+        val processor = process(outbox, emails)
+
+        processor.processAll()
+
+        assertEquals(1, emails.sendCalls.size)
+        assertEquals(1, emails.deleteCalls.size)
+        val pending = outbox.get("m1")!!
+        assertTrue(pending.sendSucceeded)
+        assertEquals("cleanup offline", pending.lastError)
+        assertEquals(listOf("m1"), outbox.awaitingCleanup)
+
+        emails.deleteResult = Result.success(Unit)
+        processor.processAll()
+
+        assertEquals(1, emails.sendCalls.size, "cleanup retry must not send the message again")
+        assertEquals(2, emails.deleteCalls.size)
+        assertNull(outbox.get("m1"))
+    }
+
+    @Test
+    fun `a 404 draft cleanup is treated as already done`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(message(sourceDraftId = "draft-1")))
+        val emails = FakeEmailRepository().apply {
+            deleteResult = Result.failure(ApiException(404, "Not found"))
+        }
+
+        process(outbox, emails).processAll()
+
+        assertEquals(1, emails.sendCalls.size)
+        assertEquals(1, emails.deleteCalls.size)
         assertNull(outbox.get("m1"))
     }
 

@@ -10,7 +10,7 @@ import androidx.sqlite.execSQL
 
 @Database(
     entities = [MailboxEntity::class, FolderEntity::class, EmailEntity::class, DraftEntity::class, OutboxEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 @ConstructedBy(AppDatabaseConstructor::class)
@@ -106,6 +106,14 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
                 "`failedPermanently` INTEGER NOT NULL, " +
                 "PRIMARY KEY(`id`))",
         )
+    }
+}
+
+/** Adds send-completed cleanup state and Retry-After deadlines to queued sends. */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `outbox` ADD COLUMN `sendSucceeded` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE `outbox` ADD COLUMN `retryAtEpochMillis` INTEGER")
     }
 }
 

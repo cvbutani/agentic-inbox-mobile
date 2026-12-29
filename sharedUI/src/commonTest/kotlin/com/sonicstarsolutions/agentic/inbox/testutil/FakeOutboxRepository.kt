@@ -14,6 +14,8 @@ class FakeOutboxRepository(
     val enqueued = mutableListOf<OutboxMessage>()
     val deleted = mutableListOf<String>()
     val failures = mutableListOf<Triple<String, String?, Boolean>>()
+    val retryDeadlines = mutableListOf<Pair<String, Long?>>()
+    val awaitingCleanup = mutableListOf<String>()
 
     override suspend fun enqueue(message: OutboxMessage) {
         enqueued += message
@@ -32,10 +34,31 @@ class FakeOutboxRepository(
         rows.value = rows.value.filterNot { it.id == id }
     }
 
-    override suspend fun markFailure(id: String, error: String?, permanent: Boolean) {
+    override suspend fun markFailure(id: String, error: String?, permanent: Boolean, retryAtEpochMillis: Long?) {
         failures += Triple(id, error, permanent)
+        retryDeadlines += id to retryAtEpochMillis
         rows.value = rows.value.map { row ->
-            if (row.id == id) row.copy(lastError = error, failedPermanently = permanent) else row
+            if (row.id == id) {
+                row.copy(lastError = error, failedPermanently = permanent, retryAtEpochMillis = retryAtEpochMillis)
+            } else {
+                row
+            }
+        }
+    }
+
+    override suspend fun markAwaitingCleanup(id: String, error: String?, retryAtEpochMillis: Long?) {
+        awaitingCleanup += id
+        rows.value = rows.value.map { row ->
+            if (row.id == id) {
+                row.copy(
+                    sendSucceeded = true,
+                    failedPermanently = false,
+                    lastError = error,
+                    retryAtEpochMillis = retryAtEpochMillis,
+                )
+            } else {
+                row
+            }
         }
     }
 }

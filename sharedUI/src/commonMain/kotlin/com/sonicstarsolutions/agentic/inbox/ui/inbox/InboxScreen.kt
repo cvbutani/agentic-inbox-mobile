@@ -1229,7 +1229,13 @@ private fun OutboxRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (message.failedPermanently) {
+            if (message.sendSucceeded) {
+                Text(
+                    text = "Sent — finishing cleanup",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else if (message.failedPermanently) {
                 Text(
                     text = "Couldn't send" + (message.lastError?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""),
                     style = MaterialTheme.typography.labelSmall,

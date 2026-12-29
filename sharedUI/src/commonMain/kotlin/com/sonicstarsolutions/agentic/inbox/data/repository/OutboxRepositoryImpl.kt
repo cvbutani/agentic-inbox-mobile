@@ -34,8 +34,11 @@ class OutboxRepositoryImpl(
 
     override suspend fun delete(id: String) = dao.deleteById(id)
 
-    override suspend fun markFailure(id: String, error: String?, permanent: Boolean) =
-        dao.markFailure(id, error, permanent)
+    override suspend fun markFailure(id: String, error: String?, permanent: Boolean, retryAtEpochMillis: Long?) =
+        dao.markFailure(id, error, permanent, retryAtEpochMillis)
+
+    override suspend fun markAwaitingCleanup(id: String, error: String?, retryAtEpochMillis: Long?) =
+        dao.markAwaitingCleanup(id, error, retryAtEpochMillis)
 }
 
 private fun encodeStrings(values: List<String>): String =
@@ -93,6 +96,8 @@ private fun OutboxMessage.toEntity(): OutboxEntity = OutboxEntity(
     sourceDraftId = sourceDraftId,
     lastError = lastError,
     failedPermanently = failedPermanently,
+    sendSucceeded = sendSucceeded,
+    retryAtEpochMillis = retryAtEpochMillis,
 )
 
 private fun OutboxEntity.toDomain(): OutboxMessage = OutboxMessage(
@@ -119,4 +124,6 @@ private fun OutboxEntity.toDomain(): OutboxMessage = OutboxMessage(
     sourceDraftId = sourceDraftId,
     lastError = lastError,
     failedPermanently = failedPermanently,
+    sendSucceeded = sendSucceeded,
+    retryAtEpochMillis = retryAtEpochMillis,
 )

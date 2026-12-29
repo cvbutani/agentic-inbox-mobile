@@ -113,9 +113,28 @@ class FakeOutboxDao : OutboxDao {
         rows.value = rows.value.filterNot { it.id == id }
     }
 
-    override suspend fun markFailure(id: String, error: String?, permanent: Boolean) {
+    override suspend fun markFailure(id: String, error: String?, permanent: Boolean, retryAtEpochMillis: Long?) {
         rows.value = rows.value.map { row ->
-            if (row.id == id) row.copy(lastError = error, failedPermanently = permanent) else row
+            if (row.id == id) {
+                row.copy(lastError = error, failedPermanently = permanent, retryAtEpochMillis = retryAtEpochMillis)
+            } else {
+                row
+            }
+        }
+    }
+
+    override suspend fun markAwaitingCleanup(id: String, error: String?, retryAtEpochMillis: Long?) {
+        rows.value = rows.value.map { row ->
+            if (row.id == id) {
+                row.copy(
+                    sendSucceeded = true,
+                    failedPermanently = false,
+                    lastError = error,
+                    retryAtEpochMillis = retryAtEpochMillis,
+                )
+            } else {
+                row
+            }
         }
     }
 }
