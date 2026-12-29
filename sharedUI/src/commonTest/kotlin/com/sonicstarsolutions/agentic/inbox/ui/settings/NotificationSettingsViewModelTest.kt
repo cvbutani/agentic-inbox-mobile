@@ -5,6 +5,7 @@ import com.sonicstarsolutions.agentic.inbox.data.repository.NotificationSettings
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
 import com.sonicstarsolutions.agentic.inbox.domain.model.QuietHours
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshAppBadgeUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshNewMailChecksUseCase
 import com.sonicstarsolutions.agentic.inbox.platform.AppInfo
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge
@@ -59,7 +60,13 @@ class NotificationSettingsViewModelTest {
         return NotificationSettingsViewModel(
             repository = repository,
             permission = permission,
-            refreshChecks = RefreshNewMailChecksUseCase(repository, mailboxes, scheduler, badge),
+            refreshChecks = RefreshNewMailChecksUseCase(
+                repository,
+                mailboxes,
+                newMailState,
+                scheduler,
+                RefreshAppBadgeUseCase(repository, newMailState, badge),
+            ),
             newMailState = newMailState,
             appInfo = appInfo,
         )

@@ -1,12 +1,16 @@
 package com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings
 
+import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.NotificationSettingsRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.MailboxNotificationOverride
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshAppBadgeUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshNewMailChecksUseCase
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailScheduler
+import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNewMailStateStorage
 import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNotificationSettingsStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +42,8 @@ class MailboxNotificationsViewModelTest {
 
     private val storage = InMemoryNotificationSettingsStorage(NotificationSettings(enabled = true))
     private val scheduler = FakeNewMailScheduler()
+    private val state = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
+    private val badge = FakeAppBadge()
     private val mailboxes = FakeMailboxRepository(
         result = Result.success(listOf("a", "b").map { Mailbox(id = it, email = "$it@example.dev", name = it) }),
     )
@@ -46,7 +52,13 @@ class MailboxNotificationsViewModelTest {
         val repository = NotificationSettingsRepositoryImpl(storage, CoroutineScope(UnconfinedTestDispatcher()))
         return MailboxNotificationsViewModel(
             repository = repository,
-            refreshChecks = RefreshNewMailChecksUseCase(repository, mailboxes, scheduler, com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge()),
+            refreshChecks = RefreshNewMailChecksUseCase(
+                repository,
+                mailboxes,
+                state,
+                scheduler,
+                RefreshAppBadgeUseCase(repository, state, badge),
+            ),
             mailboxId = mailboxId,
         )
     }
@@ -86,6 +98,18 @@ class MailboxNotificationsViewModelTest {
         assertEquals(setOf("a"), storage.stored.mailboxes.keys)
         assertTrue(storage.stored.enabled)
         assertEquals(listOf("schedule(30)"), scheduler.calls)
+    }
+
+    @Test
+    fun `turning this mailbox off forgets its unread state and updates the badge`() = runTest {
+        state.setUnreadCount("a", 2)
+        state.setUnreadCount("b", 3)
+        val viewModel = buildViewModel("a")
+
+        viewModel.onEnabledChanged(false)
+
+        assertNull(state.unreadCounts()["a"])
+        assertEquals(3, badge.count)
     }
 
     @Test

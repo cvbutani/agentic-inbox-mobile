@@ -81,9 +81,10 @@ class MailboxPickerViewModel(
     }
 
     /** The mailboxes decide what the background check has to cover; this also restores the
-     * schedule after signing in again. */
-    private fun syncNewMailChecks(mailboxes: List<Mailbox>) {
-        viewModelScope.launch { refreshNewMailChecks(mailboxes.map { it.id }) }
+     * schedule after signing in again. A deleted mailbox is forgotten so its unread count cannot
+     * linger in the badge. */
+    private fun syncNewMailChecks(mailboxes: List<Mailbox>, forgottenMailboxIds: List<String> = emptyList()) {
+        viewModelScope.launch { refreshNewMailChecks(mailboxes.map { it.id }, forgottenMailboxIds) }
     }
 
     fun createMailbox(email: String, name: String) {
@@ -122,7 +123,7 @@ class MailboxPickerViewModel(
                     _state.update {
                         it.copy(deletingMailbox = false, mailboxes = it.mailboxes.filterNot { m -> m.id == mailboxId }, mailboxDeleted = true)
                     }
-                    syncNewMailChecks(_state.value.mailboxes)
+                    syncNewMailChecks(_state.value.mailboxes, forgottenMailboxIds = listOf(mailboxId))
                 }
                 .onFailure { t ->
                     _state.update {

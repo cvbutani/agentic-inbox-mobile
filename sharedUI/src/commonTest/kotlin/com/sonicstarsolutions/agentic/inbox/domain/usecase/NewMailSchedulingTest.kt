@@ -30,7 +30,14 @@ class NewMailSchedulingTest {
     private val badge = FakeAppBadge()
     private val state = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
 
-    private val refresh get() = RefreshNewMailChecksUseCase(settings, mailboxes, scheduler, badge)
+    private val refresh
+        get() = RefreshNewMailChecksUseCase(
+            settings,
+            mailboxes,
+            state,
+            scheduler,
+            RefreshAppBadgeUseCase(settings, state, badge),
+        )
 
     @Test
     fun `cancels the schedule while notifications are off`() = runTest {
@@ -76,6 +83,34 @@ class NewMailSchedulingTest {
         refresh()
 
         assertEquals(listOf("cancel()"), scheduler.calls)
+    }
+
+    @Test
+    fun `disabling a mailbox forgets its unread count and updates the badge`() = runTest {
+        settings.value = NotificationSettings(
+            enabled = true,
+            mailboxes = mapOf("a" to MailboxNotificationOverride(enabled = false)),
+        )
+        state.setUnreadCount("a", 2)
+        state.setUnreadCount("b", 3)
+
+        refresh(forgottenMailboxIds = listOf("a"))
+
+        assertNull(state.unreadCounts()["a"])
+        assertEquals(3, badge.count)
+    }
+
+    @Test
+    fun `deleting one mailbox forgets it and refreshes the badge while another stays enabled`() = runTest {
+        settings.value = NotificationSettings(enabled = true)
+        state.setUnreadCount("a", 2)
+        state.setUnreadCount("b", 3)
+
+        refresh(knownMailboxIds = listOf("b"), forgottenMailboxIds = listOf("a"))
+
+        assertNull(state.unreadCounts()["a"])
+        assertEquals(3, badge.count)
+        assertEquals(listOf("schedule(30)"), scheduler.calls)
     }
 
     @Test
