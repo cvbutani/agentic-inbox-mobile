@@ -133,15 +133,30 @@ class ApiErrorMappingTest {
     }
 
     @Test
-    fun `an unparseable Retry-After is ignored`() = runTest {
+    fun `an HTTP-date Retry-After is parsed into an absolute deadline`() = runTest {
         val failure = failureFor(
             HttpStatusCode.TooManyRequests,
             "",
-            headersOf(HttpHeaders.RetryAfter, "Wed, 21 Oct 2026 07:28:00 GMT"),
+            headersOf(HttpHeaders.RetryAfter, "Wed, 30 Dec 2026 00:00:00 GMT"),
         )
 
         assertTrue(failure is ApiException)
         assertNull(failure.retryAfterSeconds)
+        assertEquals(1798588800000L, failure.retryAfterAtEpochMillis)
+        assertTrue(failure.message.orEmpty().startsWith("Too many requests — please try again in "), failure.message)
+    }
+
+    @Test
+    fun `an unparseable Retry-After is ignored`() = runTest {
+        val failure = failureFor(
+            HttpStatusCode.TooManyRequests,
+            "",
+            headersOf(HttpHeaders.RetryAfter, "not-a-date"),
+        )
+
+        assertTrue(failure is ApiException)
+        assertNull(failure.retryAfterSeconds)
+        assertNull(failure.retryAfterAtEpochMillis)
         assertEquals("Too many requests — please try again shortly", failure.message)
     }
 

@@ -105,10 +105,11 @@ class ProcessOutboxUseCase(
 private fun Throwable?.describeFailure(): String =
     this?.message?.takeIf { it.isNotBlank() } ?: this?.let { it::class.simpleName } ?: "Couldn't send"
 
-private fun Throwable?.retryDeadline(nowMillis: Long): Long? =
-    (this as? ApiException)?.retryAfterSeconds
-        ?.takeIf { it > 0 }
-        ?.let { seconds -> nowMillis + seconds * 1000L }
+private fun Throwable?.retryDeadline(nowMillis: Long): Long? {
+    val api = this as? ApiException ?: return null
+    api.retryAfterAtEpochMillis?.let { return it }
+    return api.retryAfterSeconds?.takeIf { it > 0 }?.let { seconds -> nowMillis + seconds * 1000L }
+}
 
 private fun Throwable.isNotFound(): Boolean = when (this) {
     is ApiException -> status == 404

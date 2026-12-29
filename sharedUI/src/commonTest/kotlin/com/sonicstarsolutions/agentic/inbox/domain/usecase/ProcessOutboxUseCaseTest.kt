@@ -168,6 +168,31 @@ class ProcessOutboxUseCaseTest {
     }
 
     @Test
+    fun `an absolute HTTP-date Retry-After deadline is persisted and honored`() = runTest {
+        var now = 1_000L
+        val outbox = FakeOutboxRepository(initial = listOf(message(idempotencyKey = "date-key")))
+        val emails = FakeEmailRepository(
+            sendResult = Result.failure(
+                ApiException(429, "Try again later", retryAfterAtEpochMillis = 31_000L),
+            ),
+        )
+        val processor = process(outbox, emails, now = { now })
+
+        processor.processAll()
+        assertEquals(31_000L, outbox.get("m1")!!.retryAtEpochMillis)
+
+        now = 30_999L
+        processor.processAll()
+        assertEquals(1, emails.sendCalls.size, "retry before an HTTP-date deadline must wait")
+
+        now = 31_000L
+        emails.sendResult = Result.success(Unit)
+        processor.processAll()
+        assertEquals(2, emails.sendCalls.size)
+        assertNull(outbox.get("m1"))
+    }
+
+    @Test
     fun `failed draft cleanup after a successful send stays queued and retries only cleanup`() = runTest {
         val outbox = FakeOutboxRepository(initial = listOf(message(sourceDraftId = "draft-1")))
         val emails = FakeEmailRepository().apply {
