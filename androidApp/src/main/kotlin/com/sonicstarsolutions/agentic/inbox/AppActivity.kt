@@ -15,6 +15,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowInsetsControllerCompat
 import com.sonicstarsolutions.agentic.inbox.platform.androidNotificationPermission
 import com.sonicstarsolutions.agentic.inbox.platform.openFromNotification
+import com.sonicstarsolutions.agentic.inbox.platform.openFromShare
 
 class AppActivity : ComponentActivity() {
     private val notificationPrompt =
@@ -28,16 +29,21 @@ class AppActivity : ComponentActivity() {
         enableEdgeToEdge()
         androidNotificationPermission().attach { notificationPrompt.launch(Manifest.permission.POST_NOTIFICATIONS) }
         // A restored activity still carries the intent it was first launched with.
-        if (savedInstanceState == null) openFromNotification(intent)
+        if (savedInstanceState == null) {
+            openFromNotification(intent)
+            openFromShare(this, intent)
+        }
         setContent {
             App(onThemeChanged = { ThemeChanged(it) })
         }
     }
 
-    /** A tap while the app is already open (the activity is singleInstance). */
+    /** A tap or share while the app is already open (the activity is singleInstance). */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         openFromNotification(intent)
+        openFromShare(this, intent)
     }
 
     override fun onDestroy() {
