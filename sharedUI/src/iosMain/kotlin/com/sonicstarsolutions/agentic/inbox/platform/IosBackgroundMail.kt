@@ -15,6 +15,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.mp.KoinPlatform
 import platform.BackgroundTasks.BGAppRefreshTaskRequest
@@ -46,6 +47,9 @@ private const val TASK_ID = "com.sonicstarsolutions.agentic.inbox.newmail"
 
 private const val KEY_INTERVAL = "newMail.intervalMinutes"
 private const val KEY_NOT_BEFORE = "newMail.notBefore"
+
+/** How long iOS waits for a notification action's server work before completing regardless. */
+private const val ACTION_COMPLETION_TIMEOUT_MS = 5_000L
 
 /**
  * Asks iOS for background app refreshes. The interval is only a floor: the system decides when,
@@ -145,11 +149,28 @@ private class MailNotificationDelegate(
         val target = mailTargetFrom(response.notification.request.content.userInfo)
         val action = NewMailAction.fromId(actionId)
         if (target != null && action != null) {
+            // Complete at most once, on the main queue. A slow network must not hold iOS's
+            // notification response open: after the timeout the system gets its completion
+            // handler even though the action coroutine keeps finishing in the background.
+            val lock = NSLock()
+            var completed = false
+            val finish: () -> Unit = {
+                lock.lock()
+                val first = !completed
+                completed = true
+                lock.unlock()
+                if (first) dispatch_async(dispatch_get_main_queue()) { withCompletionHandler() }
+            }
             scope.launch {
+                val timeout = launch {
+                    delay(ACTION_COMPLETION_TIMEOUT_MS)
+                    finish()
+                }
                 try {
                     handleAction(action, target)
                 } finally {
-                    dispatch_async(dispatch_get_main_queue()) { withCompletionHandler() }
+                    timeout.cancel()
+                    finish()
                 }
             }
             return

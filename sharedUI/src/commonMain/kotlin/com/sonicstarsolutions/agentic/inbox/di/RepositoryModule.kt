@@ -37,7 +37,11 @@ import com.sonicstarsolutions.agentic.inbox.data.repository.NotificationSettings
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NewMailStateRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NotificationSettingsRepository
 import eu.anifantakis.lib.ksafe.KSafe
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
+
+/** Unwrapped repositories for background paths that manage badge sync themselves. */
+internal val RawRepository = named("raw")
 
 val repositoryModule = module {
     single<CredentialsRepository> {
@@ -54,11 +58,13 @@ val repositoryModule = module {
     }
     single<NewMailStateRepository> { NewMailStateRepositoryImpl(KSafeNewMailStateStorage(get<KSafe>())) }
     single<MailboxRepository> { MailboxRepositoryImpl(get(), get()) }
+    single<FolderRepository>(qualifier = RawRepository) { FolderRepositoryImpl(get(), get()) }
     single<FolderRepository> {
-        BadgeSyncingFolderRepository(FolderRepositoryImpl(get(), get()), get(), get())
+        BadgeSyncingFolderRepository(get(RawRepository), get(), get())
     }
+    single<EmailRepository>(qualifier = RawRepository) { EmailRepositoryImpl(get(), get()) }
     single<EmailRepository> {
-        BadgeSyncingEmailRepository(EmailRepositoryImpl(get(), get()), get())
+        BadgeSyncingEmailRepository(get(RawRepository), get())
     }
     single<LabelRepository> { LabelRepositoryImpl(get()) }
     single<ScheduleRepository> { ScheduleRepositoryImpl(get()) }

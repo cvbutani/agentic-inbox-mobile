@@ -62,6 +62,8 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.SetEmailReadUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SetEmailStarredUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.StageCredentialsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ValidateConnectionUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
+import com.sonicstarsolutions.agentic.inbox.domain.repository.FolderRepository
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 
@@ -77,7 +79,22 @@ val useCaseModule = module {
     singleOf(::MarkInboxSeenUseCase)
     singleOf(::RefreshNewMailChecksUseCase)
     singleOf(::RunBackgroundMailCheckUseCase)
-    singleOf(::HandleNewMailActionUseCase)
+    // Notification actions sync the badge themselves, so they use the raw repositories rather
+    // than the badge-syncing wrappers (which would fetch folders again and repost the badge).
+    single {
+        val rawEmail = get<EmailRepository>(RawRepository)
+        HandleNewMailActionUseCase(
+            loadCredentials = get(),
+            observeCredentials = get(),
+            bulkUpdateEmails = BulkUpdateEmailsUseCase(rawEmail),
+            moveEmail = MoveEmailUseCase(rawEmail),
+            emails = rawEmail,
+            folders = get<FolderRepository>(RawRepository),
+            state = get(),
+            notifier = get(),
+            refreshBadge = get<RefreshAppBadgeUseCase>(),
+        )
+    }
     // Written out because the clock is defaulted, not injected.
     single {
         val visibility = get<AppVisibility>()
