@@ -236,6 +236,28 @@ class SyncDraftUseCaseTest {
     }
 
     @Test
+    fun `a fresh save clears an offline discard tombstone instead of being dropped`() = runTest {
+        val drafts = FakeDraftRepository(initial = listOf(draft(serverSynced = true, pendingSync = false)))
+        val remote = FakeDraftSyncRepository().apply {
+            deleteResult = { _, _ -> Result.failure(IllegalStateException("offline")) }
+        }
+        val sync = SyncDraftUseCase(drafts, remote)
+        val delete = DeleteDraftUseCase(drafts, sync)
+
+        delete("d1", "mb1")
+        assertTrue(drafts.isDeletionQueued("d1"), "precondition: offline discard left a tombstone")
+
+        val edited = draft(serverSynced = true, pendingSync = true, body = "retyped after offline discard")
+        val result = sync.saveAndSync(edited)
+
+        assertTrue(result.isSuccess)
+        assertEquals("retyped after offline discard", drafts.get("d1")?.body)
+        assertFalse(drafts.isDeletionQueued("d1"))
+        assertEquals("retyped after offline discard", remote.updateCalls.single().second.body)
+        assertFalse(drafts.get("d1")!!.pendingSync)
+    }
+
+    @Test
     fun `delete uses the draft row's own mailbox over the caller's mailbox`() = runTest {
         val drafts = FakeDraftRepository(
             initial = listOf(draft(mailboxId = "mb2", serverSynced = true, pendingSync = false)),

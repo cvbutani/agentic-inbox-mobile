@@ -34,7 +34,11 @@ class SyncDraftUseCase(
      */
     suspend fun saveAndSync(draft: Draft, shouldSave: () -> Boolean = { true }): Result<Unit> {
         val saved = localMutex.withLock {
-            if (drafts.isDeletionQueued(draft.id) || !shouldSave()) return@withLock false
+            if (!shouldSave()) return@withLock false
+            // A live composer save re-claims this id; a tombstone left by an earlier failed
+            // discard must not silently drop the user's new edits. Stale pushes are still
+            // rejected by the tombstone/ownership re-check in pushLocked.
+            drafts.clearDeletion(draft.id)
             drafts.save(draft)
             if (!shouldSave()) {
                 drafts.delete(draft.id)

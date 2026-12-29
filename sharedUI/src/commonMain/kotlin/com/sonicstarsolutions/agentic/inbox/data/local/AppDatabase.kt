@@ -141,6 +141,18 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
                 "`mailboxId` TEXT NOT NULL, " +
                 "PRIMARY KEY(`draftId`))",
         )
+        // Multiple pre-sync composer sessions could leave rows pointing at the same server draft
+        // id. Keep the newest edit for each before re-keying so UPDATE OR REPLACE cannot drop
+        // drafts in arbitrary order.
+        connection.execSQL(
+            "DELETE FROM `drafts` WHERE `mode` = 'EDIT_DRAFT' AND `originalEmailId` IS NOT NULL AND " +
+                "`originalEmailId` != `id` AND EXISTS (" +
+                "SELECT 1 FROM `drafts` d2 WHERE d2.`originalEmailId` = `drafts`.`originalEmailId` " +
+                "AND d2.`mode` = 'EDIT_DRAFT' AND d2.`originalEmailId` IS NOT NULL AND " +
+                "d2.`originalEmailId` != d2.`id` AND (" +
+                "d2.`updatedAt` > `drafts`.`updatedAt` OR " +
+                "(d2.`updatedAt` = `drafts`.`updatedAt` AND d2.`id` > `drafts`.`id`)))",
+        )
         // Pre-sync EDIT_DRAFT rows stored the edited server draft's id in originalEmailId while
         // their local id was a freshly minted UUID. Re-key them to the server draft id so the
         // queued push updates that draft instead of creating a duplicate, and drop the bogus
