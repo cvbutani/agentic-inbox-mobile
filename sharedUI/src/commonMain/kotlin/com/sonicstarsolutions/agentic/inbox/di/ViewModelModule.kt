@@ -8,6 +8,7 @@ import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.MailboxNotificat
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.MailboxSettingsViewModel
 import com.sonicstarsolutions.agentic.inbox.ui.settings.NotificationSettingsViewModel
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.SwipeSettingsViewModel
+import com.sonicstarsolutions.agentic.inbox.ui.mailimport.MailboxImportViewModel
 import com.sonicstarsolutions.agentic.inbox.ui.onboarding.OnboardingViewModel
 import com.sonicstarsolutions.agentic.inbox.ui.scheduled.ScheduledViewModel
 import com.sonicstarsolutions.agentic.inbox.ui.settings.AppSettingsViewModel
@@ -23,6 +24,7 @@ val viewModelModule = module {
     viewModelOf(::OnboardingViewModel)
     viewModelOf(::MailboxPickerViewModel)
     viewModel { (mailboxId: String) -> MailboxSettingsViewModel(get(), get(), get(), get(), mailboxId) }
+    viewModel { (mailboxId: String) -> MailboxImportViewModel(get(), get(), get(), get(), get(), get(), mailboxId) }
     viewModelOf(::SwipeSettingsViewModel)
     viewModelOf(::AppSettingsViewModel)
     viewModelOf(::NotificationSettingsViewModel)

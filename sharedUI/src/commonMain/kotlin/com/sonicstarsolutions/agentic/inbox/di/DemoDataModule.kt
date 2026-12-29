@@ -11,6 +11,13 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.EmailPage
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
 import com.sonicstarsolutions.agentic.inbox.domain.model.Folder
 import com.sonicstarsolutions.agentic.inbox.domain.model.DomainSettings
+import com.sonicstarsolutions.agentic.inbox.domain.model.ImapConnection
+import com.sonicstarsolutions.agentic.inbox.domain.model.ImportCounts
+import com.sonicstarsolutions.agentic.inbox.domain.model.ImportJobStatus
+import com.sonicstarsolutions.agentic.inbox.domain.model.ImportStatus
+import com.sonicstarsolutions.agentic.inbox.domain.model.ImportTotals
+import com.sonicstarsolutions.agentic.inbox.domain.model.ProbeFolder
+import com.sonicstarsolutions.agentic.inbox.domain.model.ProbeResult
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.MailboxSettings
 import com.sonicstarsolutions.agentic.inbox.domain.model.SearchQuery
@@ -21,6 +28,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.repository.CredentialsReposit
 import com.sonicstarsolutions.agentic.inbox.domain.repository.DraftRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.FolderRepository
+import com.sonicstarsolutions.agentic.inbox.domain.repository.ImportRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.LabelRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.ScheduleRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.ContactRepository
@@ -423,8 +431,54 @@ class DemoAttachmentRepository : AttachmentRepository {
         Result.failure(UnsupportedOperationException("Attachments aren't downloadable in demo mode"))
 }
 
+/** In-memory import flow for demo/screenshot mode; no network or real credentials. */
+class DemoImportRepository : ImportRepository {
+    private var status = ImportStatus()
+
+    override suspend fun testConnection(mailboxId: String, connection: ImapConnection): Result<ProbeResult> =
+        Result.success(
+            ProbeResult(
+                folders = listOf(
+                    ProbeFolder("INBOX", "INBOX", 24, "inbox"),
+                    ProbeFolder("Sent", "Sent", 8, "sent"),
+                ),
+                totalMessages = 32,
+            ),
+        )
+
+    override suspend fun startImport(
+        mailboxId: String,
+        connection: ImapConnection,
+        folderMap: Map<String, String?>,
+    ): Result<ImportStatus> {
+        status = ImportStatus(
+            status = ImportJobStatus.DONE,
+            totals = ImportTotals(folders = 2, messages = 32),
+            counts = ImportCounts(imported = 32),
+            finishedAt = Clock.System.now().toString(),
+        )
+        return Result.success(status)
+    }
+
+    override suspend fun getStatus(mailboxId: String): Result<ImportStatus> = Result.success(status)
+
+    override suspend fun cancelImport(mailboxId: String): Result<ImportStatus> {
+        status = status.copy(status = ImportJobStatus.CANCELED)
+        return Result.success(status)
+    }
+
+    override suspend fun retryFailed(mailboxId: String, password: String): Result<ImportStatus> =
+        Result.failure(IllegalStateException("There are no failed messages to retry"))
+
+    override suspend fun dismissFailures(mailboxId: String): Result<ImportStatus> {
+        status = status.copy(failures = emptyList(), failureCount = 0)
+        return Result.success(status)
+    }
+}
+
 val demoRepositoryModule = module {
     single<CredentialsRepository> { DemoCredentialsRepository() }
+    single<ImportRepository> { DemoImportRepository() }
     single<ConnectionRepository> { DemoConnectionRepository() }
     single<MailboxRepository> { DemoMailboxRepository() }
     single<EmailRepository> { DemoEmailRepository() }

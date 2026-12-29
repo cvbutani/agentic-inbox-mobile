@@ -133,6 +133,7 @@ fun InboxScreen(
     onSearch: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenScheduled: () -> Unit = {},
+    onOpenImport: () -> Unit = {},
     /** The email currently open in the detail pane, when this list is one half of the two-pane
      * layout — highlights that row. Null in single-pane, where opening an email leaves the list. */
     openEmailId: String? = null,
@@ -555,11 +556,28 @@ fun InboxScreen(
                         },
                     )
 
-                    state.emails.isEmpty() && visibleDrafts.isEmpty() -> StatusPane(
-                        icon = Icons.Default.Inbox,
-                        title = "No emails in ${state.currentLabel?.name ?: state.currentFolder.name}",
-                        detail = "Pull down to refresh",
-                    )
+                    state.emails.isEmpty() && visibleDrafts.isEmpty() -> {
+                        val showImportHint = state.currentLabel == null &&
+                            state.domain == null &&
+                            state.currentFolder.id == SystemFolders.INBOX &&
+                            mailboxId.isNotBlank()
+                        StatusPane(
+                            icon = Icons.Default.Inbox,
+                            title = "No emails in ${state.currentLabel?.name ?: state.currentFolder.name}",
+                            detail = if (showImportHint) {
+                                "Pull down to refresh, or import mail from another provider"
+                            } else {
+                                "Pull down to refresh"
+                            },
+                            action = if (showImportHint) {
+                                {
+                                    TextButton(onClick = onOpenImport) { Text("Import mail") }
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
 
                     else -> LazyColumn(
                         state = listState,

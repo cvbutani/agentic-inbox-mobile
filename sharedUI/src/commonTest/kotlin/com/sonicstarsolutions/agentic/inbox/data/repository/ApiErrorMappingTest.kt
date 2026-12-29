@@ -184,6 +184,42 @@ class ApiErrorMappingTest {
     }
 
     @Test
+    fun `a 409 conflict keeps the server's machine-readable code`() = runTest {
+        val failure = failureFor(
+            HttpStatusCode.Conflict,
+            """{"error":"An import is already running for this mailbox","code":"running"}""",
+        )
+
+        assertTrue(failure is ApiException)
+        assertEquals(409, failure.status)
+        assertEquals("running", failure.code)
+        assertEquals("An import is already running for this mailbox", failure.message)
+    }
+
+    @Test
+    fun `a 422 sign-in failure is presentable and keeps its code`() = runTest {
+        val failure = failureFor(
+            HttpStatusCode.UnprocessableEntity,
+            """{"error":"The server rejected the username or password.","code":"auth"}""",
+        )
+
+        assertTrue(failure is ApiException)
+        assertEquals(422, failure.status)
+        assertEquals("auth", failure.code)
+        assertEquals("The server rejected the username or password.", failure.message)
+    }
+
+    @Test
+    fun `a 422 without a JSON error still gets a clean message`() = runTest {
+        val failure = failureFor(HttpStatusCode.UnprocessableEntity, "<html>Unprocessable</html>")
+
+        assertTrue(failure is ApiException)
+        assertEquals(422, failure.status)
+        assertEquals("The server couldn't process the request (422)", failure.message)
+        assertNull(failure.code)
+    }
+
+    @Test
     fun `a 403 with the server's JSON error is presentable but an HTML 403 is left raw`() = runTest {
         val restricted = failureFor(
             HttpStatusCode.Forbidden,

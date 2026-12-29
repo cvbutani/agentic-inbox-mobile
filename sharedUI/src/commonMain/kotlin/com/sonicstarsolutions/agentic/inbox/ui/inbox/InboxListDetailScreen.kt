@@ -58,6 +58,7 @@ fun InboxListDetailScreen(
     onSearch: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenScheduled: () -> Unit = {},
+    onOpenImport: () -> Unit = {},
     onReply: (mailboxId: String, emailId: String, threadId: String?) -> Unit = { _, _, _ -> },
     onReplyAll: (mailboxId: String, emailId: String, threadId: String?) -> Unit = { _, _, _ -> },
     onForward: (mailboxId: String, emailId: String, threadId: String?) -> Unit = { _, _, _ -> },
@@ -107,6 +108,7 @@ fun InboxListDetailScreen(
                 onSearch = onSearch,
                 onOpenSettings = onOpenSettings,
                 onOpenScheduled = onOpenScheduled,
+                onOpenImport = onOpenImport,
                 viewModel = viewModel,
             )
             return@BoxWithConstraints
@@ -128,6 +130,7 @@ fun InboxListDetailScreen(
                 onSearch = onSearch,
                 onOpenSettings = onOpenSettings,
                 onOpenScheduled = onOpenScheduled,
+                onOpenImport = onOpenImport,
                 openEmailId = openEmailId,
                 viewModel = viewModel,
             )
