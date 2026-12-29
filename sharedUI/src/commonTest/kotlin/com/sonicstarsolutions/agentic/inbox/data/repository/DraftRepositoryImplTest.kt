@@ -54,6 +54,22 @@ class DraftRepositoryImplTest {
     }
 
     @Test
+    fun `conflicted drafts are excluded from pending sync and markSyncConflict only matches the revision`() = runTest {
+        val repository = DraftRepositoryImpl(FakeDraftDao(), FakeDraftDeletionDao())
+        repository.save(draft("d1", updatedAt = 5L))
+
+        repository.markSyncConflict("d1", updatedAt = 4L)
+        assertTrue(repository.get("d1")!!.pendingSync, "a stale conflict must not clear a newer edit")
+
+        repository.markSyncConflict("d1", updatedAt = 5L)
+        val stored = repository.get("d1")!!
+        assertTrue(stored.syncConflict)
+        assertFalse(stored.pendingSync)
+        assertTrue(repository.pendingForMailbox("mb1").isEmpty())
+        assertTrue(repository.pendingForSync().isEmpty())
+    }
+
+    @Test
     fun `deletion tombstones are queued per mailbox and cleared by id`() = runTest {
         val repository = DraftRepositoryImpl(FakeDraftDao(), FakeDraftDeletionDao())
 

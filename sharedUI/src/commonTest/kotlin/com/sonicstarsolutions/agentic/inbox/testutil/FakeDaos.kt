@@ -161,14 +161,14 @@ class FakeDraftDao : DraftDao {
         rows.map { list -> list.filter { it.mailboxId == mailboxId }.sortedByDescending { it.updatedAt } }
 
     override suspend fun pendingForMailbox(mailboxId: String): List<DraftEntity> =
-        rows.value.filter { it.mailboxId == mailboxId && it.pendingSync }.sortedBy { it.updatedAt }
+        rows.value.filter { it.mailboxId == mailboxId && it.pendingSync && !it.syncConflict }.sortedBy { it.updatedAt }
 
     override suspend fun pendingForSync(): List<DraftEntity> =
-        rows.value.filter { it.pendingSync }.sortedBy { it.updatedAt }
+        rows.value.filter { it.pendingSync && !it.syncConflict }.sortedBy { it.updatedAt }
 
     override suspend fun markSynced(id: String, updatedAt: Long) {
         rows.value = rows.value.map { row ->
-            if (row.id == id && row.updatedAt == updatedAt) {
+            if (row.id == id && row.updatedAt <= updatedAt) {
                 row.copy(pendingSync = false, serverSynced = true, syncConflict = false)
             } else {
                 row
