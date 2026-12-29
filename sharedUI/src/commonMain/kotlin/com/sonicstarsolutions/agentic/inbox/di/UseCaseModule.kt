@@ -25,6 +25,10 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.StopNewMailChecksUseC
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateFolderUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateMailboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteDraftUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteOutboxMessageUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.EnqueueOutboxMessageUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveOutboxUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ProcessOutboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ForwardEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetAllowedDomainsUseCase
@@ -72,6 +76,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.FolderRepository
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
+import kotlin.time.Clock
 
 val useCaseModule = module {
     singleOf(::ObserveCredentialsUseCase)
@@ -153,6 +158,19 @@ val useCaseModule = module {
     singleOf(::GetDraftUseCase)
     singleOf(::ObserveDraftsUseCase)
     singleOf(::DeleteDraftUseCase)
+    singleOf(::EnqueueOutboxMessageUseCase)
+    singleOf(::ObserveOutboxUseCase)
+    singleOf(::DeleteOutboxMessageUseCase)
+    single {
+        ProcessOutboxUseCase(
+            outbox = get(),
+            sendEmail = get(),
+            replyEmail = get(),
+            forwardEmail = get(),
+            deleteEmail = get(),
+            now = { Clock.System.now().toEpochMilliseconds() },
+        )
+    }
     singleOf(::GetMailboxSettingsUseCase)
     singleOf(::GetDomainSettingsUseCase)
     singleOf(::UpdateDomainSettingsUseCase)

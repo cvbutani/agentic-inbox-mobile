@@ -7,11 +7,15 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
 import com.sonicstarsolutions.agentic.inbox.domain.model.Contact
 import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
+import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxKind
+import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.ScheduleKind
 import com.sonicstarsolutions.agentic.inbox.domain.model.displayName
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteEmailUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.EnqueueOutboxMessageUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ForwardEmailUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.isQueueableSendFailure
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ScheduleEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SearchContactsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetDraftUseCase
@@ -28,6 +32,7 @@ import com.sonicstarsolutions.agentic.inbox.util.EmailAddressUtils
 import com.sonicstarsolutions.agentic.inbox.util.HtmlTextExtractor
 import com.sonicstarsolutions.agentic.inbox.util.RecipientTokens
 import com.sonicstarsolutions.agentic.inbox.util.SendLater
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlin.time.Instant
 import kotlinx.coroutines.Job
@@ -77,6 +82,8 @@ data class ComposeUiState(
     val sending: Boolean = false,
     val errorMessage: String? = null,
     val sent: Boolean = false,
+    /** True when the send failed offline/5xx and was saved to the Outbox instead of erroring. */
+    val queued: Boolean = false,
     /** Files to send with this message. Not persisted with drafts (v1 limitation): a resumed
      * draft that silently lost its files would be worse than re-attaching. */
     val attachments: List<ComposeAttachment> = emptyList(),
@@ -104,6 +111,8 @@ class ComposeViewModel(
     private val saveDraftUseCase: SaveDraftUseCase,
     private val getDraftUseCase: GetDraftUseCase,
     private val deleteDraftUseCase: DeleteDraftUseCase,
+    /** Queues a failed offline/5xx send; null in tests that do not exercise the Outbox. */
+    private val enqueueOutbox: EnqueueOutboxMessageUseCase? = null,
     private val getMailboxes: GetMailboxesUseCase,
     private val lastSenderStore: LastSenderStore,
     private val readAttachment: ReadAttachmentUseCase,
@@ -122,6 +131,7 @@ class ComposeViewModel(
      * the sending mailbox is chosen from this domain's mailboxes. */
     private val domain: String? = null,
     private val newDraftId: () -> String = { Uuid.random().toString() },
+    private val newIdempotencyKey: () -> String = { Uuid.random().toString() },
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : ViewModel() {
 
@@ -498,8 +508,8 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
             attachmentsPersisted = true,
         )
         if (draft.isEmpty) {
-            // Everything's been cleared out — drop the draft rather than keep an empty row.
-            current.draftId?.let { deleteDraftUseCase(it) }
+            // Everything's been cleared out - drop the draft rather than keep an empty row.
+            current.draftId?.let { deleteDraftSafely(it) }
             _state.update { it.copy(draftId = null) }
             return
         }
@@ -514,7 +524,7 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         _state.update { it.copy(discarded = true) }
         // Also external: discarding navigates away, taking viewModelScope with it.
         externalScope.launch {
-            id?.let { deleteDraftUseCase(it) }
+            id?.let { deleteDraftSafely(it) }
         }
     }
 
@@ -526,16 +536,62 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         beginSending()
         viewModelScope.launch {
             val request = buildRequest(toList)
+            // Reused if this attempt has to be queued, so a retry cannot deliver twice.
+            val idempotencyKey = newIdempotencyKey()
             val result = when (mode) {
-                ComposeMode.NEW -> sendEmailUseCase(currentMailboxId, request)
-                ComposeMode.REPLY, ComposeMode.REPLY_ALL -> replyEmailUseCase(currentMailboxId, emailId!!, request)
-                ComposeMode.FORWARD -> forwardEmailUseCase(currentMailboxId, emailId!!, request)
+                ComposeMode.NEW -> sendEmailUseCase(currentMailboxId, request, idempotencyKey)
+                ComposeMode.REPLY, ComposeMode.REPLY_ALL -> replyEmailUseCase(currentMailboxId, emailId!!, request, idempotencyKey)
+                ComposeMode.FORWARD -> forwardEmailUseCase(currentMailboxId, emailId!!, request, idempotencyKey)
                 // The draft's own inReplyTo (not emailId, which is the draft's own id) decides the
-                // path — the server derives correct threading headers from whatever message that
+                // path - the server derives correct threading headers from whatever message that
                 // id points to, matching workers/routes/reply-forward.ts in cloudflare/agentic-inbox.
                 ComposeMode.EDIT_DRAFT -> editDraftInReplyTo
-                    ?.let { originalEmailId -> replyEmailUseCase(currentMailboxId, originalEmailId, request) }
-                    ?: sendEmailUseCase(currentMailboxId, request)
+                    ?.let { originalEmailId -> replyEmailUseCase(currentMailboxId, originalEmailId, request, idempotencyKey) }
+                    ?: sendEmailUseCase(currentMailboxId, request, idempotencyKey)
+            }
+            val failure = result.exceptionOrNull()
+            if (failure != null && enqueueOutbox != null && failure.isQueueableSendFailure()) {
+                val (kind, originalId) = when (mode) {
+                    ComposeMode.NEW -> OutboxKind.SEND to null
+                    ComposeMode.REPLY, ComposeMode.REPLY_ALL -> OutboxKind.REPLY to emailId
+                    ComposeMode.FORWARD -> OutboxKind.FORWARD to emailId
+                    ComposeMode.EDIT_DRAFT -> if (editDraftInReplyTo != null) OutboxKind.REPLY to editDraftInReplyTo else OutboxKind.SEND to null
+                }
+                var enqueueFailure: Throwable? = null
+                val enqueued =
+                    try {
+                        enqueueOutbox(
+                            OutboxMessage(
+                                id = idempotencyKey,
+                                mailboxId = currentMailboxId,
+                                kind = kind,
+                                originalEmailId = originalId,
+                                request = request,
+                                idempotencyKey = idempotencyKey,
+                                createdAt = now(),
+                                sourceDraftId = if (mode == ComposeMode.EDIT_DRAFT) emailId else null,
+                                lastError = failure.message ?: failure::class.simpleName,
+                            ),
+                        )
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        enqueueFailure = e
+                        println("[Compose] outbox enqueue failed: ${e.message ?: e::class.simpleName}")
+                        false
+                    }
+                if (enqueued) {
+                    // The message now lives in the Outbox; its composer draft has served its purpose.
+                    _state.value.draftId?.let { deleteDraftSafely(it) }
+                    if (domain != null && currentMailboxId.isNotBlank()) lastSenderStore.remember(domain, currentMailboxId)
+                    _state.update { it.copy(sending = false, sent = true, queued = true, draftId = null) }
+                    return@launch
+                }
+                enqueueFailure?.let { error ->
+                    finishSending(Result.failure(error), failureFallback = "Failed to save message to Outbox")
+                    return@launch
+                }
             }
             finishSending(result, failureFallback = "Failed to send")
         }
@@ -596,6 +652,17 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         _state.update { it.copy(sending = true, errorMessage = null) }
     }
 
+    /** Deletes a draft's Room row, logging any failure instead of crashing the composer. */
+    private suspend fun deleteDraftSafely(id: String) {
+        try {
+            deleteDraftUseCase(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("[Compose] draft cleanup failed: ${e.message ?: e::class.simpleName}")
+        }
+    }
+
     private fun buildRequest(toList: List<String>): ComposeEmailRequest {
         val source = _state.value.body
         return ComposeEmailRequest(
@@ -616,7 +683,7 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
             .onSuccess {
                 // The message is out (or queued); its draft has served its purpose. A send that
                 // failed keeps the draft, so nothing the user wrote is lost.
-                _state.value.draftId?.let { deleteDraftUseCase(it) }
+                _state.value.draftId?.let { deleteDraftSafely(it) }
                 // EDIT_DRAFT's draft is a real row on the server (emailId is its id), separate
                 // from the local-only one above — best-effort, same reasoning as
                 // SendDraftEmailUseCase: the send already succeeded, so a cleanup failure here

@@ -6,6 +6,11 @@ import com.sonicstarsolutions.agentic.inbox.data.local.FolderDao
 import com.sonicstarsolutions.agentic.inbox.data.local.FolderEntity
 import com.sonicstarsolutions.agentic.inbox.data.local.MailboxDao
 import com.sonicstarsolutions.agentic.inbox.data.local.MailboxEntity
+import com.sonicstarsolutions.agentic.inbox.data.local.OutboxDao
+import com.sonicstarsolutions.agentic.inbox.data.local.OutboxEntity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 
 /** Hand-written in-memory implementations of Room's `@Dao` interfaces — Room's own generated
  * implementation can't be exercised in a JVM host test (Android's builder needs a real
@@ -87,5 +92,54 @@ class FakeEmailDao : EmailDao {
 
     override suspend fun deleteAll() {
         rows.clear()
+    }
+}
+
+class FakeOutboxDao : OutboxDao {
+    private val rows = MutableStateFlow<List<OutboxEntity>>(emptyList())
+
+    override suspend fun upsert(message: OutboxEntity) {
+        rows.value = rows.value.filterNot { it.id == message.id } + message
+    }
+
+    override fun observeForMailbox(mailboxId: String): Flow<List<OutboxEntity>> =
+        rows.map { list -> list.filter { it.mailboxId == mailboxId }.sortedBy { it.createdAt } }
+
+    override suspend fun getAll(): List<OutboxEntity> = rows.value.sortedBy { it.createdAt }
+
+    override suspend fun getById(id: String): OutboxEntity? = rows.value.firstOrNull { it.id == id }
+
+    override suspend fun deleteById(id: String) {
+        rows.value = rows.value.filterNot { it.id == id }
+    }
+
+    /** Replaces a stored row verbatim to simulate a corrupted payload in Room. */
+    suspend fun replaceRaw(row: OutboxEntity) {
+        rows.value = rows.value.map { if (it.id == row.id) row else it }
+    }
+
+    override suspend fun markFailure(id: String, error: String?, permanent: Boolean, retryAtEpochMillis: Long?) {
+        rows.value = rows.value.map { row ->
+            if (row.id == id) {
+                row.copy(lastError = error, failedPermanently = permanent, retryAtEpochMillis = retryAtEpochMillis)
+            } else {
+                row
+            }
+        }
+    }
+
+    override suspend fun markAwaitingCleanup(id: String, error: String?, retryAtEpochMillis: Long?) {
+        rows.value = rows.value.map { row ->
+            if (row.id == id) {
+                row.copy(
+                    sendSucceeded = true,
+                    failedPermanently = false,
+                    lastError = error,
+                    retryAtEpochMillis = retryAtEpochMillis,
+                )
+            } else {
+                row
+            }
+        }
     }
 }

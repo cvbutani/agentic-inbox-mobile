@@ -34,9 +34,34 @@ val viewModelModule = module {
     // domain is null for one mailbox and the domain's name for the merged "All inboxes" view.
     viewModel { (mailboxId: String, mailboxName: String, domain: String?) ->
         InboxViewModel(
-            get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
-            get(), get(), get(), get(), get(),
-            mailboxId, mailboxName, domain,
+            getEmails = get(),
+            getFolders = get(),
+            createFolderUseCase = get(),
+            renameFolderUseCase = get(),
+            deleteFolderUseCase = get(),
+            setEmailStarredUseCase = get(),
+            moveEmailUseCase = get(),
+            deleteEmailUseCase = get(),
+            bulkUpdateEmails = get(),
+            getEmailsByLabel = get(),
+            getLabels = get(),
+            createLabelUseCase = get(),
+            updateLabelUseCase = get(),
+            deleteLabelUseCase = get(),
+            observeLiveUpdates = get(),
+            observeDraftsUseCase = get(),
+            deleteDraftUseCase = get(),
+            observeOutbox = get(),
+            processOutbox = get(),
+            deleteOutbox = get(),
+            getDomainEmails = get(),
+            getDomainFolders = get(),
+            observeDomainLiveUpdates = get(),
+            markInboxSeen = get(),
+            externalScope = get(),
+            mailboxId = mailboxId,
+            mailboxName = mailboxName,
+            domain = domain,
         )
     }
     viewModel { (mailboxId: String, emailId: String, threadId: String?) ->
@@ -46,9 +71,28 @@ val viewModelModule = module {
     // mailboxId, mode, emailId, threadId, draftId, domain (see ComposeScreen).
     viewModel { params ->
         ComposeViewModel(
-            get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(),
-            params.get<String>(0), params.get<ComposeMode>(1), params.get<String?>(2),
-            params.get<String?>(3), params.get<String?>(4), params.get<String?>(5),
+            getMailbox = get(),
+            getThread = get(),
+            sendEmailUseCase = get(),
+            replyEmailUseCase = get(),
+            forwardEmailUseCase = get(),
+            scheduleEmailUseCase = get(),
+            searchContacts = get(),
+            deleteEmailUseCase = get(),
+            saveDraftUseCase = get(),
+            getDraftUseCase = get(),
+            deleteDraftUseCase = get(),
+            enqueueOutbox = get(),
+            getMailboxes = get(),
+            lastSenderStore = get(),
+            readAttachment = get(),
+            externalScope = get(),
+            mailboxId = params.get<String>(0),
+            mode = params.get<ComposeMode>(1),
+            emailId = params.get<String?>(2),
+            threadId = params.get<String?>(3),
+            draftId = params.get<String?>(4),
+            domain = params.get<String?>(5),
         )
     }
     viewModel { (mailboxId: String) -> ScheduledViewModel(get(), get(), get(), mailboxId) }

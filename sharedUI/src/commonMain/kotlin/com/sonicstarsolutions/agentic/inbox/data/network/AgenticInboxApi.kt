@@ -33,6 +33,7 @@ import com.sonicstarsolutions.agentic.inbox.data.network.dto.UpdateMailboxDto
 import de.jensklingenberg.ktorfit.http.Body
 import de.jensklingenberg.ktorfit.http.DELETE
 import de.jensklingenberg.ktorfit.http.GET
+import de.jensklingenberg.ktorfit.http.Header
 import de.jensklingenberg.ktorfit.http.POST
 import de.jensklingenberg.ktorfit.http.PUT
 import de.jensklingenberg.ktorfit.http.Path
@@ -197,6 +198,7 @@ interface AgenticInboxApi {
     suspend fun sendEmail(
         @Path("mailboxId") mailboxId: String,
         @Body body: SendEmailRequestDto,
+        @Header("Idempotency-Key") idempotencyKey: String? = null,
     ): SendEmailResponseDto
 
     @POST("/api/v1/mailboxes/{mailboxId}/emails/{emailId}/reply")
@@ -204,6 +206,7 @@ interface AgenticInboxApi {
         @Path("mailboxId") mailboxId: String,
         @Path("emailId") emailId: String,
         @Body body: SendEmailRequestDto,
+        @Header("Idempotency-Key") idempotencyKey: String? = null,
     ): SendEmailResponseDto
 
     @POST("/api/v1/mailboxes/{mailboxId}/emails/{emailId}/forward")
@@ -211,6 +214,7 @@ interface AgenticInboxApi {
         @Path("mailboxId") mailboxId: String,
         @Path("emailId") emailId: String,
         @Body body: SendEmailRequestDto,
+        @Header("Idempotency-Key") idempotencyKey: String? = null,
     ): SendEmailResponseDto
 
     @GET("/api/v1/mailboxes/{mailboxId}/folders")

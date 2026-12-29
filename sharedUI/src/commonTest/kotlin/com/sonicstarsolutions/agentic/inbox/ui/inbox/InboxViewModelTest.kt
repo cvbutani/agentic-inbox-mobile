@@ -8,8 +8,18 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
 import com.sonicstarsolutions.agentic.inbox.domain.model.Folder
 import com.sonicstarsolutions.agentic.inbox.domain.model.Label
 import com.sonicstarsolutions.agentic.inbox.domain.model.LiveScope
+import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
+import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxKind
+import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateFolderUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteOutboxMessageUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveOutboxUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ProcessOutboxUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.SendEmailUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ReplyEmailUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ForwardEmailUseCase
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeOutboxRepository
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateLabelUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteLabelUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetEmailsByLabelUseCase
@@ -41,6 +51,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveDomainLiveUpda
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeLabelRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeLiveUpdates
+import io.ktor.utils.io.errors.IOException
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +72,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -94,6 +106,7 @@ class InboxViewModelTest {
         repository: FakeEmailRepository,
         folderRepository: FakeFolderRepository = FakeFolderRepository(),
         draftRepository: FakeDraftRepository = FakeDraftRepository(),
+        outboxRepository: FakeOutboxRepository? = null,
         labelRepository: FakeLabelRepository = FakeLabelRepository(),
         liveUpdates: FakeLiveUpdates = FakeLiveUpdates(),
         mailboxRepository: FakeMailboxRepository = FakeMailboxRepository(),
@@ -119,6 +132,17 @@ class InboxViewModelTest {
         observeLiveUpdates = ObserveLiveUpdatesUseCase(liveUpdates),
         observeDraftsUseCase = ObserveDraftsUseCase(draftRepository),
         deleteDraftUseCase = DeleteDraftUseCase(draftRepository),
+        observeOutbox = outboxRepository?.let { ObserveOutboxUseCase(it) },
+        processOutbox = outboxRepository?.let {
+            ProcessOutboxUseCase(
+                outbox = it,
+                sendEmail = SendEmailUseCase(repository),
+                replyEmail = ReplyEmailUseCase(repository),
+                forwardEmail = ForwardEmailUseCase(repository),
+                deleteEmail = DeleteEmailUseCase(repository),
+            )
+        },
+        deleteOutbox = outboxRepository?.let { DeleteOutboxMessageUseCase(it) },
         getDomainEmails = GetDomainEmailsUseCase(repository),
         getDomainFolders = GetDomainFoldersUseCase(folderRepository),
         observeDomainLiveUpdates = ObserveDomainLiveUpdatesUseCase(
@@ -249,6 +273,191 @@ class InboxViewModelTest {
 
         assertEquals(listOf("d1"), drafts.deleteCalls)
         assertTrue(viewModel.state.value.drafts.isEmpty())
+    }
+
+    private fun outboxMessage(id: String = "m1") = OutboxMessage(
+        id = id,
+        mailboxId = "mb1",
+        kind = OutboxKind.SEND,
+        originalEmailId = null,
+        request = ComposeEmailRequest(
+            fromEmail = "me@example.dev",
+            fromName = "Me",
+            to = listOf("bob@example.dev"),
+            subject = "Queued subject",
+            body = "Body",
+        ),
+        idempotencyKey = "key-$id",
+        createdAt = 100L,
+    )
+
+    @Test
+    fun `the outbox folder appears after Drafts only while something is queued`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        val folders = viewModel.state.value.displayFolders
+        val draftIndex = folders.indexOfFirst { it.id == SystemFolders.DRAFT }
+        assertEquals(SystemFolders.OUTBOX, folders[draftIndex + 1].id)
+        assertEquals(1, folders[draftIndex + 1].unreadCount)
+
+        val callsBefore = repository.calls.size
+        viewModel.selectFolder(folders[draftIndex + 1])
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.showingOutbox)
+        assertEquals(callsBefore, repository.calls.size, "the Outbox must not query the server folder")
+        assertEquals(listOf("m1"), viewModel.state.value.outbox.map { it.id })
+    }
+
+    @Test
+    fun `refreshing the Outbox retries queued sends without querying the server folder`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
+        val repository = FakeEmailRepository(sendResult = Result.failure(IOException("offline")))
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+        val outboxFolder = viewModel.state.value.displayFolders.first { it.id == SystemFolders.OUTBOX }
+        viewModel.selectFolder(outboxFolder)
+        advanceUntilIdle()
+        val callsBefore = repository.calls.size
+
+        viewModel.onRefresh()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.refreshing)
+        assertEquals(callsBefore, repository.calls.size, "Outbox refresh must not fetch the pseudo-folder from the server")
+        assertEquals("key-m1", repository.sendCalls.single().idempotencyKey)
+        assertEquals(listOf("m1"), viewModel.state.value.outbox.map { it.id }, "the offline send stays queued")
+    }
+
+    @Test
+    fun `refreshing the Outbox when Room fails shows an error and clears refreshing`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage())).apply {
+            getAllThrows = RuntimeException("sqlite locked")
+        }
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+        val outboxFolder = viewModel.state.value.displayFolders.first { it.id == SystemFolders.OUTBOX }
+        viewModel.selectFolder(outboxFolder)
+        advanceUntilIdle()
+
+        viewModel.onRefresh()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.refreshing)
+        assertEquals("sqlite locked", viewModel.state.value.errorMessage)
+        assertTrue(repository.calls.none { it.folder == SystemFolders.OUTBOX })
+    }
+
+    @Test
+    fun `refreshing the Outbox when send fails shows the error instead of crashing`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
+        val repository = FakeEmailRepository(sendResult = Result.failure(IOException("offline")))
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+        val outboxFolder = viewModel.state.value.displayFolders.first { it.id == SystemFolders.OUTBOX }
+        viewModel.selectFolder(outboxFolder)
+        advanceUntilIdle()
+
+        viewModel.onRefresh()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.refreshing)
+        assertNull(viewModel.state.value.errorMessage)
+    }
+
+    @Test
+    fun `retryOutbox failure shows the error message`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
+        val repository = FakeEmailRepository(sendResult = Result.failure(IOException("offline")))
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        viewModel.retryOutbox(viewModel.state.value.outbox.single())
+        advanceUntilIdle()
+
+        assertEquals("offline", viewModel.state.value.errorMessage)
+    }
+
+    @Test
+    fun `retrying before the Retry-After deadline shows when retry is available`() = runTest {
+        val outbox = FakeOutboxRepository(
+            initial = listOf(outboxMessage().copy(retryAtEpochMillis = 9_999_999_999_999L)),
+        )
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        viewModel.retryOutbox(viewModel.state.value.outbox.single())
+        advanceUntilIdle()
+
+        val message = viewModel.state.value.errorMessage
+        assertNotNull(message)
+        assertTrue(message.startsWith("Retry available in ") && message.endsWith(" seconds"))
+        assertTrue(repository.sendCalls.isEmpty())
+    }
+
+    @Test
+    fun `retryOutbox Room failure shows the error instead of crashing`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage())).apply {
+            getThrows = RuntimeException("sqlite locked")
+        }
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        viewModel.retryOutbox(viewModel.state.value.outbox.single())
+        advanceUntilIdle()
+
+        assertEquals("sqlite locked", viewModel.state.value.errorMessage)
+        assertTrue(repository.sendCalls.isEmpty())
+    }
+
+    @Test
+    fun `deleteOutbox Room failure shows the error instead of crashing`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage())).apply {
+            deleteThrows = RuntimeException("sqlite full")
+        }
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        viewModel.deleteOutbox(viewModel.state.value.outbox.single())
+        advanceUntilIdle()
+
+        assertEquals("sqlite full", viewModel.state.value.errorMessage)
+    }
+
+    @Test
+    fun `retrying a queued message sends it once and empties the outbox`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        viewModel.retryOutbox(viewModel.state.value.outbox.single())
+        advanceUntilIdle()
+
+        assertEquals("key-m1", repository.sendCalls.single().idempotencyKey)
+        assertTrue(viewModel.state.value.outbox.isEmpty())
+    }
+
+    @Test
+    fun `deleting a queued message removes it without sending`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        viewModel.deleteOutbox(viewModel.state.value.outbox.single())
+        advanceUntilIdle()
+
+        assertTrue(repository.sendCalls.isEmpty())
+        assertEquals(listOf("m1"), outbox.deleted)
+        assertTrue(viewModel.state.value.outbox.isEmpty())
     }
 
     @Test

@@ -179,14 +179,14 @@ class EmailRepositoryImpl(
     override suspend fun markThreadRead(mailboxId: String, threadId: String): Result<Unit> =
         safeApiCall { api.markThreadRead(mailboxId, threadId) }.map {}
 
-    override suspend fun sendEmail(mailboxId: String, request: ComposeEmailRequest): Result<Unit> =
-        safeApiCall { api.sendEmail(mailboxId, request.toDto()) }.map {}
+    override suspend fun sendEmail(mailboxId: String, request: ComposeEmailRequest, idempotencyKey: String?): Result<Unit> =
+        safeApiCall { api.sendEmail(mailboxId, request.toDto(), idempotencyKey) }.map {}
 
-    override suspend fun replyEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit> =
-        safeApiCall { api.replyEmail(mailboxId, emailId, request.toDto()) }.map {}
+    override suspend fun replyEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest, idempotencyKey: String?): Result<Unit> =
+        safeApiCall { api.replyEmail(mailboxId, emailId, request.toDto(), idempotencyKey) }.map {}
 
-    override suspend fun forwardEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit> =
-        safeApiCall { api.forwardEmail(mailboxId, emailId, request.toDto()) }.map {}
+    override suspend fun forwardEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest, idempotencyKey: String?): Result<Unit> =
+        safeApiCall { api.forwardEmail(mailboxId, emailId, request.toDto(), idempotencyKey) }.map {}
 
     override suspend fun applyLocalAction(
         mailboxId: String,

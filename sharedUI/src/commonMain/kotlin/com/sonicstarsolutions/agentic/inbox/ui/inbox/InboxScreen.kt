@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
@@ -101,6 +102,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
 import com.sonicstarsolutions.agentic.inbox.domain.model.Folder
 import com.sonicstarsolutions.agentic.inbox.domain.model.Label
+import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.ui.components.DayHeader
 import com.sonicstarsolutions.agentic.inbox.ui.components.EmailListItem
@@ -113,6 +115,7 @@ import com.sonicstarsolutions.agentic.inbox.theme.ListRowDimens
 import com.sonicstarsolutions.agentic.inbox.util.EmailDayGrouper
 import com.sonicstarsolutions.agentic.inbox.util.EmailTimeFormatter
 import com.sonicstarsolutions.agentic.inbox.util.InfiniteScrollUtils
+import com.sonicstarsolutions.agentic.inbox.util.formatFileSize
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
@@ -378,7 +381,7 @@ fun InboxScreen(
             FolderDrawerContent(
                 mailboxName = mailboxName,
                 domain = state.domain,
-                folders = state.folders,
+                folders = state.displayFolders,
                 selectedFolderId = if (state.currentLabel == null) state.currentFolder.id else null,
                 labels = state.labels,
                 selectedLabelId = state.currentLabel?.id,
@@ -513,7 +516,7 @@ fun InboxScreen(
                 Column(modifier = Modifier.fillMaxSize()) {
                 // Hidden in a label's own view (already narrowed) and in selection mode (where the
                 // top bar is the action bar); the label chip also needs labels to choose from.
-                if (state.currentLabel == null && !state.selectionMode) {
+                if (state.currentLabel == null && !state.selectionMode && !state.showingOutbox) {
                     InboxFilterRow(
                         unreadOnly = state.unreadOnly,
                         onUnreadOnlyChange = viewModel::setUnreadOnly,
@@ -524,6 +527,12 @@ fun InboxScreen(
                 }
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 when {
+                    state.showingOutbox -> OutboxPane(
+                        outbox = state.outbox,
+                        onRetry = viewModel::retryOutbox,
+                        onDelete = viewModel::deleteOutbox,
+                    )
+
                     // Skeleton rows on the same 72dp grid as real mail, so the app looks like
                     // itself while loading instead of looking empty.
                     state.loading && state.emails.isEmpty() -> Column(modifier = Modifier.fillMaxSize()) {
@@ -1141,6 +1150,122 @@ private fun RenameFolderDialog(
             TextButton(onClick = onDismiss, enabled = !renaming) { Text("Cancel") }
         },
     )
+}
+
+/** Queued sends waiting for connectivity, with per-row retry and delete. */
+@Composable
+private fun OutboxPane(
+    outbox: List<OutboxMessage>,
+    onRetry: (OutboxMessage) -> Unit,
+    onDelete: (OutboxMessage) -> Unit,
+) {
+    if (outbox.isEmpty()) {
+        StatusPane(
+            icon = Icons.Default.Schedule,
+            title = "Outbox is empty",
+            detail = "Messages that can't be sent while offline wait here until they can go out.",
+        )
+        return
+    }
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        items(outbox, key = { it.id }) { message ->
+            OutboxRow(
+                message = message,
+                onRetry = { onRetry(message) },
+                onDelete = { onDelete(message) },
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = ListRowDimens.textEdge),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OutboxRow(
+    message: OutboxMessage,
+    onRetry: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = ListRowDimens.horizontalPadding, vertical = ListRowDimens.verticalPadding),
+        horizontalArrangement = Arrangement.spacedBy(ListRowDimens.contentGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Default.Schedule,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(ListRowDimens.lineGap),
+        ) {
+            Text(
+                text = message.request.to.joinToString(", ").ifBlank { "(no recipient)" },
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = message.request.subject.ifBlank { "(no subject)" },
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (message.request.attachments.isNotEmpty()) {
+                val count = message.request.attachments.size
+                val bytes = message.request.attachments.sumOf { it.bytes.size.toLong() }
+                Text(
+                    text = (if (count == 1) "1 attachment" else "$count attachments") + " (${formatFileSize(bytes)})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (message.sendSucceeded) {
+                Text(
+                    text = "Sent — finishing cleanup",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else if (message.failedPermanently) {
+                Text(
+                    text = "Couldn't send" + (message.lastError?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    text = "Queued — will send when online",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        IconButton(onClick = onRetry) {
+            Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = "Retry send",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onDelete) {
+            Icon(
+                imageVector = Icons.Default.DeleteOutline,
+                contentDescription = "Delete queued message",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 /** A draft's row in the Drafts folder. Deliberately not an [EmailListItem]: a draft has no sender,

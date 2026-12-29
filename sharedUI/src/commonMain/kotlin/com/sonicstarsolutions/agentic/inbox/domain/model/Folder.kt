@@ -23,6 +23,9 @@ object SystemFolders {
     const val SPAM = "spam"
     const val TRASH = "trash"
 
+    /** Client-only pseudo-folder shown when there are queued sends. Never sent to the server. */
+    const val OUTBOX = "outbox"
+
     val defaults: List<Folder> = listOf(
         Folder(id = INBOX, name = "Inbox", isSystem = true, unreadCountKnown = false),
         Folder(id = DRAFT, name = "Drafts", isSystem = true, unreadCountKnown = false),
