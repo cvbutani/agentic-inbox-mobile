@@ -51,6 +51,6 @@ private fun ScheduledEmailDto.toDomain() = ScheduledEmail(
     error = error,
     to = to,
     subject = subject,
-    attachmentCount = attachmentCount,
-    attachmentSizeBytes = attachmentSize,
+    attachmentCount = attachmentCount ?: 0,
+    attachmentSizeBytes = attachmentSize ?: 0,
 )

@@ -133,7 +133,7 @@ class ScheduleRepositoryImplTest {
                     {"id":"a","kind":"compose","send_at":"2026-11-19T08:00:00.000Z","status":"pending","error":null,"to":"alice@example.dev","subject":"Hi","attachment_count":2,"attachment_size":2048},
                     {"id":"b","kind":"reply","send_at":"2026-11-20T08:00:00.000Z","status":"failed","error":"Rate limit exceeded","to":"bob@example.dev, cy@example.dev","subject":"Re: Plans"},
                     {"id":"c","kind":"compose","send_at":"2026-11-21T08:00:00.000Z","status":"sending","error":null,"to":"d@example.dev","subject":""},
-                    {"id":"d","kind":"compose","send_at":"2026-11-22T08:00:00.000Z","status":"something-new","to":"e@example.dev","subject":"S"}
+                    {"id":"d","kind":"compose","send_at":"2026-11-22T08:00:00.000Z","status":"something-new","to":"e@example.dev","subject":"S","attachment_count":null,"attachment_size":null}
                 ]}""",
                 HttpStatusCode.OK,
                 json,
