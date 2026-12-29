@@ -52,7 +52,18 @@ class BadgeSyncingRepositoriesTest {
         synced.getFolders("mb1")
 
         assertEquals(5, state.unreadCounts()["mb1"])
-        assertEquals(5, badge.count)
+        assertEquals(emptyList(), badge.calls, "an unknown count must not touch the badge")
+    }
+
+    @Test
+    fun `an unchanged inbox count does not repost the badge`() = runTest {
+        state.setUnreadCount("mb1", 4)
+        val synced = BadgeSyncingFolderRepository(foldersWithInbox(4), state, refreshBadge)
+
+        synced.getFolders("mb1")
+
+        assertEquals(4, state.unreadCounts()["mb1"])
+        assertEquals(emptyList(), badge.calls)
     }
 
     @Test

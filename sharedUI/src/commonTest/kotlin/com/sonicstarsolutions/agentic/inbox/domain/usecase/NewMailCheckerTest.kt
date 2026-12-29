@@ -350,7 +350,7 @@ class NewMailCheckerTest {
 
     @Test
     fun `the badge uses the server folder unread count beyond the fetched page`() = runTest {
-        setInbox("a", mail("a0", 0))
+        setInbox("a", *Array(50) { i -> mail("a$i", i) })
         folders.handler = { mailboxId ->
             Result.success(
                 SystemFolders.defaults.map { folder ->
@@ -367,13 +367,44 @@ class NewMailCheckerTest {
 
     @Test
     fun `an omitted inbox folder falls back to the page count instead of clearing the badge`() = runTest {
-        setInbox("a", mail("a0", 0), mail("a1", 5))
+        setInbox("a", *Array(50) { i -> mail("a$i", i) })
         // Defaults are synthesized when the server omits the folder: count unknown, not zero.
         folders.handler = { Result.success(SystemFolders.defaults) }
 
         checker.check()
 
+        assertEquals(50, badge.count)
+    }
+
+    @Test
+    fun `a complete inbox page refreshes the badge without a folder request`() = runTest {
+        setInbox("a", mail("a0", 0), mail("a1", 5))
+
+        checker.check()
+
+        assertEquals(0, folders.getFoldersCalls)
         assertEquals(2, badge.count)
+    }
+
+    @Test
+    fun `an unchanged capped inbox keeps its known count without another folder request`() = runTest {
+        setInbox("a", *Array(50) { i -> mail("a$i", i) })
+        folders.handler = {
+            Result.success(
+                SystemFolders.defaults.map { folder ->
+                    if (folder.id == SystemFolders.INBOX) folder.copy(unreadCount = 60, unreadCountKnown = true) else folder
+                },
+            )
+        }
+        checker.check()
+        assertEquals(1, folders.getFoldersCalls)
+        assertEquals(60, badge.count)
+
+        now += 31 * minute
+        checker.check()
+
+        assertEquals(1, folders.getFoldersCalls, "no new mail and a capped page keep the known count")
+        assertEquals(60, badge.count)
     }
 
     @Test

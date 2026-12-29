@@ -122,14 +122,23 @@ class NewMailChecker(
                 return MailboxCheck.Failed(e)
             }
         }
-        // The server's folder unread count is authoritative; the fetched page may be capped at
-        // CHECK_LIMIT rows. An omitted folder is synthesized as unknown, not a real zero, so it
-        // falls back to the rows we have instead of clearing the badge.
-        val unreadCount = folders.getFolders(mailboxId).getOrNull()
-            ?.firstOrNull { it.id == SystemFolders.INBOX && it.unreadCountKnown }
-            ?.unreadCount
-            ?: page.emails.count { it.isUnread() }
-        state.setUnreadCount(mailboxId, unreadCount)
+        // A short page contains the whole Inbox, so its unread count needs no extra request.
+        // A capped page is only refreshed from the server folder count when something changed
+        // (new mail) or no count is known yet; an unchanged capped run keeps the last known total
+        // instead of spending one folder request per mailbox on every background run.
+        val pageUnread = page.emails.count { it.isUnread() }
+        val pageComplete = page.emails.size < CHECK_LIMIT
+        val knownUnread = state.unreadCounts()[mailboxId]
+        val unreadCount = when {
+            pageComplete -> pageUnread
+            fresh.isNotEmpty() || knownUnread == null ->
+                folders.getFolders(mailboxId).getOrNull()
+                    ?.firstOrNull { it.id == SystemFolders.INBOX && it.unreadCountKnown }
+                    ?.unreadCount
+                    ?: pageUnread
+            else -> knownUnread
+        }
+        if (unreadCount != knownUnread) state.setUnreadCount(mailboxId, unreadCount)
         state.advanceWatermark(mailboxId, page.emails.mapNotNull { it.receivedAtMillis() }.maxOrNull() ?: 0)
         state.recordCheck(mailboxId, at)
         return MailboxCheck.Checked(fresh.size)

@@ -26,10 +26,12 @@ class BadgeSyncingFolderRepository(
         val result = delegate.getFolders(mailboxId)
         val inbox = result.getOrNull()
             ?.firstOrNull { it.id == SystemFolders.INBOX && it.unreadCountKnown }
-        if (inbox != null) {
+        if (inbox != null && state.unreadCounts()[mailboxId] != inbox.unreadCount) {
             state.setUnreadCount(mailboxId, inbox.unreadCount)
+            // Only repost the badge when the count actually changed; a routine folder reload
+            // with the same total shouldn't touch the platform badge.
+            refreshBadge()
         }
-        if (result.isSuccess) refreshBadge()
         return result
     }
 }
