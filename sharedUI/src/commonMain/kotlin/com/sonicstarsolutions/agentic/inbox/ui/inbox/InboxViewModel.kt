@@ -329,6 +329,8 @@ class InboxViewModel(
             viewModelScope.launch {
                 try {
                     process?.processAll()
+                } catch (e: Exception) {
+                    _state.update { it.copy(errorMessage = e.message ?: e::class.simpleName.toString()) }
                 } finally {
                     _state.update { it.copy(refreshing = false) }
                 }

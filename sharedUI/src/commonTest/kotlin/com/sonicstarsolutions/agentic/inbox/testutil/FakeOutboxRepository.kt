@@ -17,7 +17,14 @@ class FakeOutboxRepository(
     val retryDeadlines = mutableListOf<Pair<String, Long?>>()
     val awaitingCleanup = mutableListOf<String>()
 
+    /** When set, [enqueue] throws here instead of persisting the message. */
+    var enqueueThrows: (() -> Exception)? = null
+
+    /** When set, [getAll] throws here to simulate a Room failure. */
+    var getAllThrows: Exception? = null
+
     override suspend fun enqueue(message: OutboxMessage) {
+        enqueueThrows?.invoke()?.let { throw it }
         enqueued += message
         rows.value = rows.value.filterNot { it.id == message.id } + message
     }
@@ -25,7 +32,10 @@ class FakeOutboxRepository(
     override fun observeForMailbox(mailboxId: String): Flow<List<OutboxMessage>> =
         rows.map { list -> list.filter { it.mailboxId == mailboxId } }
 
-    override suspend fun getAll(): List<OutboxMessage> = rows.value.toList()
+    override suspend fun getAll(): List<OutboxMessage> {
+        getAllThrows?.let { throw it }
+        return rows.value.toList()
+    }
 
     override suspend fun get(id: String): OutboxMessage? = rows.value.firstOrNull { it.id == id }
 

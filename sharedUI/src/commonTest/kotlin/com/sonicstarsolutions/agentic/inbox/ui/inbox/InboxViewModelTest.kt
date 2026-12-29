@@ -332,6 +332,26 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun `refreshing the Outbox when Room fails shows an error and clears refreshing`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage())).apply {
+            getAllThrows = RuntimeException("sqlite locked")
+        }
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+        val outboxFolder = viewModel.state.value.displayFolders.first { it.id == SystemFolders.OUTBOX }
+        viewModel.selectFolder(outboxFolder)
+        advanceUntilIdle()
+
+        viewModel.onRefresh()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.refreshing)
+        assertEquals("sqlite locked", viewModel.state.value.errorMessage)
+        assertTrue(repository.calls.none { it.folder == SystemFolders.OUTBOX })
+    }
+
+    @Test
     fun `refreshing the Outbox when send fails shows the error instead of crashing`() = runTest {
         val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
         val repository = FakeEmailRepository(sendResult = Result.failure(IOException("offline")))

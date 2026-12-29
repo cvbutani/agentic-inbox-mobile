@@ -212,6 +212,23 @@ class ComposeOutboxTest {
     }
 
     @Test
+    fun `an enqueue failure shows the error instead of leaving the composer stuck sending`() = runTest {
+        val outbox = FakeOutboxRepository().apply { enqueueThrows = { IOException("disk full") } }
+        val emails = FakeEmailRepository(sendResult = Result.failure(IOException("offline")))
+        val viewModel = buildViewModel(emailRepository = emails, outboxRepository = outbox)
+        viewModel.onToChanged("bob@example.dev")
+
+        viewModel.send()
+
+        assertTrue(outbox.getAll().isEmpty())
+        val state = viewModel.state.value
+        assertFalse(state.sent)
+        assertFalse(state.queued)
+        assertFalse(state.sending)
+        assertEquals("disk full", state.errorMessage)
+    }
+
+    @Test
     fun `a rate-limited send is queued rather than treated as permanent`() = runTest {
         val outbox = FakeOutboxRepository()
         val emails = FakeEmailRepository(sendResult = Result.failure(ApiException(429, "Try again in 30 seconds", retryAfterSeconds = 30)))

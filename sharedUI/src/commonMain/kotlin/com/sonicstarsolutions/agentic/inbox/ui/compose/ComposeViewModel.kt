@@ -556,24 +556,39 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
                     ComposeMode.FORWARD -> OutboxKind.FORWARD to emailId
                     ComposeMode.EDIT_DRAFT -> if (editDraftInReplyTo != null) OutboxKind.REPLY to editDraftInReplyTo else OutboxKind.SEND to null
                 }
-                enqueueOutbox(
-                    OutboxMessage(
-                        id = idempotencyKey,
-                        mailboxId = currentMailboxId,
-                        kind = kind,
-                        originalEmailId = originalId,
-                        request = request,
-                        idempotencyKey = idempotencyKey,
-                        createdAt = now(),
-                        sourceDraftId = if (mode == ComposeMode.EDIT_DRAFT) emailId else null,
-                        lastError = failure.message ?: failure::class.simpleName,
-                    ),
-                )
-                // The message now lives in the Outbox; its composer draft has served its purpose.
-                _state.value.draftId?.let { deleteDraftSafely(it) }
-                if (domain != null && currentMailboxId.isNotBlank()) lastSenderStore.remember(domain, currentMailboxId)
-                _state.update { it.copy(sending = false, sent = true, queued = true, draftId = null) }
-                return@launch
+                var enqueueFailure: Throwable? = null
+                val enqueued =
+                    try {
+                        enqueueOutbox(
+                            OutboxMessage(
+                                id = idempotencyKey,
+                                mailboxId = currentMailboxId,
+                                kind = kind,
+                                originalEmailId = originalId,
+                                request = request,
+                                idempotencyKey = idempotencyKey,
+                                createdAt = now(),
+                                sourceDraftId = if (mode == ComposeMode.EDIT_DRAFT) emailId else null,
+                                lastError = failure.message ?: failure::class.simpleName,
+                            ),
+                        )
+                        true
+                    } catch (e: Exception) {
+                        enqueueFailure = e
+                        println("[Compose] outbox enqueue failed: ${e.message ?: e::class.simpleName}")
+                        false
+                    }
+                if (enqueued) {
+                    // The message now lives in the Outbox; its composer draft has served its purpose.
+                    _state.value.draftId?.let { deleteDraftSafely(it) }
+                    if (domain != null && currentMailboxId.isNotBlank()) lastSenderStore.remember(domain, currentMailboxId)
+                    _state.update { it.copy(sending = false, sent = true, queued = true, draftId = null) }
+                    return@launch
+                }
+                enqueueFailure?.let { error ->
+                    finishSending(Result.failure(error), failureFallback = "Failed to save message to Outbox")
+                    return@launch
+                }
             }
             finishSending(result, failureFallback = "Failed to send")
         }
