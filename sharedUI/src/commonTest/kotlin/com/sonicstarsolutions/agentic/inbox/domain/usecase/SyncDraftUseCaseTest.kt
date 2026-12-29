@@ -236,6 +236,43 @@ class SyncDraftUseCaseTest {
     }
 
     @Test
+    fun `a stale queued tombstone does not delete a draft reclaimed by a fresh save`() = runTest {
+        val other = draft(id = "other", updatedAt = 2L, pendingSync = true)
+        val drafts = FakeDraftRepository(initial = listOf(other))
+        drafts.queueDeletion("mb1", "d1")
+        val gate = CompletableDeferred<Unit>()
+        val remote = FakeDraftSyncRepository().apply { this.gate = gate }
+        val sync = SyncDraftUseCase(drafts, remote)
+
+        val holder = launch { sync(drafts.get("other")!!) }
+        testScheduler.runCurrent()
+        val pendingSync = launch { sync.syncPending("mb1") }
+        testScheduler.runCurrent()
+
+        // A fresh save reclaims d1, clearing its tombstone before waiting for the network lock.
+        var result: Result<Unit>? = null
+        val saveJob = launch {
+            result = sync.saveAndSync(
+                draft(id = "d1", updatedAt = 10L, serverSynced = true, pendingSync = true, body = "reclaimed"),
+            )
+        }
+        testScheduler.runCurrent()
+        assertFalse(drafts.isDeletionQueued("d1"))
+
+        gate.complete(Unit)
+        holder.join()
+        pendingSync.join()
+        saveJob.join()
+
+        assertTrue(result!!.isSuccess)
+        assertTrue(remote.deleteCalls.none { it.second == "d1" }, "stale tombstone must not delete the reclaimed draft")
+        assertTrue(remote.updateCalls.isNotEmpty())
+        assertTrue(remote.updateCalls.all { it.second.body == "reclaimed" })
+        assertEquals("reclaimed", drafts.get("d1")?.body)
+        assertFalse(drafts.get("d1")!!.pendingSync)
+    }
+
+    @Test
     fun `a 409 on update stops retrying and keeps the draft as a local conflict`() = runTest {
         val drafts = FakeDraftRepository(initial = listOf(draft(serverSynced = true, pendingSync = true)))
         val remote = FakeDraftSyncRepository().apply {

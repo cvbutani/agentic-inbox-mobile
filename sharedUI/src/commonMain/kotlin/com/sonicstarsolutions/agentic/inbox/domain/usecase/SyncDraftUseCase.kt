@@ -129,6 +129,10 @@ class SyncDraftUseCase(
     }
 
     private suspend fun attemptDeletionLocked(deletion: PendingDraftDeletion) {
+        // A save that re-claimed this id clears the tombstone; a stale queued deletion must not
+        // delete the freshly recreated server draft.
+        val stillQueued = localMutex.withLock { drafts.isDeletionQueued(deletion.draftId) }
+        if (!stillQueued) return
         val result = remote.delete(deletion.mailboxId, deletion.draftId)
         // 404 means it never existed (or was already removed) - the cleanup is done either way.
         if (result.isSuccess || result.exceptionOrNull()?.isDraftDeleteNotFound() == true) {
