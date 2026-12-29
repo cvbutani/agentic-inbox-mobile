@@ -36,7 +36,9 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveLiveUpdatesUse
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveDraftsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RenameFolderUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SetEmailStarredUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.SyncDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeDraftRepository
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeDraftSyncRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeFolderRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
@@ -107,6 +109,7 @@ class InboxViewModelTest {
         folderRepository: FakeFolderRepository = FakeFolderRepository(),
         draftRepository: FakeDraftRepository = FakeDraftRepository(),
         outboxRepository: FakeOutboxRepository? = null,
+        syncPendingDrafts: SyncDraftUseCase? = null,
         labelRepository: FakeLabelRepository = FakeLabelRepository(),
         liveUpdates: FakeLiveUpdates = FakeLiveUpdates(),
         mailboxRepository: FakeMailboxRepository = FakeMailboxRepository(),
@@ -132,6 +135,7 @@ class InboxViewModelTest {
         observeLiveUpdates = ObserveLiveUpdatesUseCase(liveUpdates),
         observeDraftsUseCase = ObserveDraftsUseCase(draftRepository),
         deleteDraftUseCase = DeleteDraftUseCase(draftRepository),
+        syncPendingDrafts = syncPendingDrafts,
         observeOutbox = outboxRepository?.let { ObserveOutboxUseCase(it) },
         processOutbox = outboxRepository?.let {
             ProcessOutboxUseCase(
@@ -240,6 +244,28 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun `All inboxes syncs pending drafts from every mailbox`() = runTest {
+        val drafts = FakeDraftRepository(
+            initial = listOf(
+                draft("d1", mailboxId = "mb1").copy(pendingSync = true),
+                draft("d2", mailboxId = "mb2").copy(pendingSync = true),
+            ),
+        )
+        val remote = FakeDraftSyncRepository()
+        val viewModel = buildViewModel(
+            FakeEmailRepository(),
+            draftRepository = drafts,
+            syncPendingDrafts = SyncDraftUseCase(drafts, remote),
+            domain = "example.dev",
+        )
+        advanceUntilIdle()
+
+        assertEquals(setOf("d1", "d2"), remote.createCalls.map { it.second.id }.toSet())
+        assertFalse(drafts.get("d1")!!.pendingSync)
+        assertFalse(drafts.get("d2")!!.pendingSync)
+    }
+
+    @Test
     fun `a newly saved draft appears without a refresh`() = runTest {
         val drafts = FakeDraftRepository()
         val viewModel = buildViewModel(FakeEmailRepository(), draftRepository = drafts)
@@ -260,6 +286,31 @@ class InboxViewModelTest {
         viewModel.selectFolder(SystemFolders.defaults.first { it.id == SystemFolders.DRAFT })
 
         assertTrue(viewModel.state.value.showingDrafts)
+    }
+
+    @Test
+    fun `the local draft row hides the matching server draft row in Drafts`() = runTest {
+        val repository = FakeEmailRepository(
+            handler = { _, folder, _, _ ->
+                Result.success(
+                    EmailPage(
+                        if (folder == SystemFolders.DRAFT) listOf(summary("d1"), summary("d2")) else emptyList(),
+                        totalCount = 2,
+                    ),
+                )
+            },
+        )
+        val drafts = FakeDraftRepository(initial = listOf(draft("d1")))
+        val viewModel = buildViewModel(repository, draftRepository = drafts)
+        advanceUntilIdle()
+
+        viewModel.selectFolder(SystemFolders.defaults.first { it.id == SystemFolders.DRAFT })
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(listOf("d1"), state.drafts.map { it.id })
+        assertEquals(listOf("d1", "d2"), state.emails.map { it.id })
+        assertEquals(listOf("d2"), state.visibleEmails.map { it.id })
     }
 
     @Test

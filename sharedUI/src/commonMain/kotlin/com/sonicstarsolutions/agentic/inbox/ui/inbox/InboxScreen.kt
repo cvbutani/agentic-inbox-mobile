@@ -1310,6 +1310,13 @@ private fun DraftListItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (draft.pendingSync) {
+                Text(
+                    text = "Waiting to sync",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         IconButton(onClick = onDelete) {
             Icon(

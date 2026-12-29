@@ -17,6 +17,18 @@ interface DraftDao {
     @Query("SELECT * FROM drafts WHERE mailboxId = :mailboxId ORDER BY updatedAt DESC")
     fun observeForMailbox(mailboxId: String): Flow<List<DraftEntity>>
 
+    /** Local drafts with changes not yet accepted by the server, oldest first. */
+    @Query("SELECT * FROM drafts WHERE mailboxId = :mailboxId AND pendingSync = 1 ORDER BY updatedAt ASC")
+    suspend fun pendingForMailbox(mailboxId: String): List<DraftEntity>
+
+    /** Every pending local draft across all mailboxes, oldest first. */
+    @Query("SELECT * FROM drafts WHERE pendingSync = 1 ORDER BY updatedAt ASC")
+    suspend fun pendingForSync(): List<DraftEntity>
+
+    /** Marks the row synced only if it has not been edited again while the request was in flight. */
+    @Query("UPDATE drafts SET pendingSync = 0, serverSynced = 1 WHERE id = :id AND updatedAt <= :updatedAt")
+    suspend fun markSynced(id: String, updatedAt: Long)
+
     @Query("DELETE FROM drafts WHERE id = :id")
     suspend fun deleteById(id: String)
 }

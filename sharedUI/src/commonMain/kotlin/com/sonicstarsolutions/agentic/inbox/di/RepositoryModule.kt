@@ -7,6 +7,7 @@ import com.sonicstarsolutions.agentic.inbox.data.repository.BadgeSyncingFolderRe
 import com.sonicstarsolutions.agentic.inbox.data.repository.ConnectionRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.CredentialsRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.DraftRepositoryImpl
+import com.sonicstarsolutions.agentic.inbox.data.repository.DraftSyncRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.EmailRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.FolderRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.ContactRepositoryImpl
@@ -19,6 +20,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.repository.AttachmentReposito
 import com.sonicstarsolutions.agentic.inbox.domain.repository.ConnectionRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.CredentialsRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.DraftRepository
+import com.sonicstarsolutions.agentic.inbox.domain.repository.DraftSyncRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.FolderRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.ContactRepository
@@ -74,7 +76,8 @@ val repositoryModule = module {
     single<ScheduleRepository> { ScheduleRepositoryImpl(get()) }
     single<ContactRepository> { ContactRepositoryImpl(get()) }
     single<ThreadRepository> { ThreadRepositoryImpl(get()) }
-    single<DraftRepository> { DraftRepositoryImpl(get()) }
+    single<DraftRepository> { DraftRepositoryImpl(get(), get()) }
+    single<DraftSyncRepository> { DraftSyncRepositoryImpl(get()) }
     single<OutboxRepository> { OutboxRepositoryImpl(get()) }
     single<ConnectionRepository> { ConnectionRepositoryImpl(get()) }
     single<ImportRepository> { ImportRepositoryImpl(get()) }

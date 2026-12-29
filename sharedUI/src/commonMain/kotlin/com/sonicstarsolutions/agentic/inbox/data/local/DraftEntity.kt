@@ -24,4 +24,8 @@ data class DraftEntity(
     /** JSON array of { filename, mimeType, bytes (base64) }; `[]` when the draft has no files,
      * null only for a row saved before attachments were persisted. */
     val attachmentsJson: String?,
+    /** True once the server has accepted this id as a draft. */
+    val serverSynced: Boolean,
+    /** True while local changes have not reached the server yet. */
+    val pendingSync: Boolean,
 )

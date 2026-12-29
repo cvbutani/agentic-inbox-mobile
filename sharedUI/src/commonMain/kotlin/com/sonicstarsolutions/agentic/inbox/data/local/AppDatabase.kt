@@ -9,8 +9,15 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
 @Database(
-    entities = [MailboxEntity::class, FolderEntity::class, EmailEntity::class, DraftEntity::class, OutboxEntity::class],
-    version = 8,
+    entities = [
+        MailboxEntity::class,
+        FolderEntity::class,
+        EmailEntity::class,
+        DraftEntity::class,
+        DraftDeletionEntity::class,
+        OutboxEntity::class,
+    ],
+    version = 9,
     exportSchema = true,
 )
 @ConstructedBy(AppDatabaseConstructor::class)
@@ -19,6 +26,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun folderDao(): FolderDao
     abstract fun emailDao(): EmailDao
     abstract fun draftDao(): DraftDao
+    abstract fun draftDeletionDao(): DraftDeletionDao
     abstract fun outboxDao(): OutboxDao
 }
 
@@ -26,7 +34,7 @@ abstract class AppDatabase : RoomDatabase() {
  * Adds the `drafts` table.
  *
  * Written out rather than left to a destructive fallback: every other table here is a cache that
- * can be refetched, but drafts only exist on the device — dropping them would throw away
+ * can be refetched, but drafts only exist on the device - dropping them would throw away
  * something the user wrote.
  */
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -49,7 +57,7 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-/** Adds the `fromName` column to `mailboxes` — a cache column, so a plain nullable `ADD COLUMN`
+/** Adds the `fromName` column to `mailboxes` - a cache column, so a plain nullable `ADD COLUMN`
  * is enough; there's no data to backfill, it just refills on the next fetch. */
 val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(connection: SQLiteConnection) {
@@ -114,6 +122,25 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE `outbox` ADD COLUMN `sendSucceeded` INTEGER NOT NULL DEFAULT 0")
         connection.execSQL("ALTER TABLE `outbox` ADD COLUMN `retryAtEpochMillis` INTEGER")
+    }
+}
+
+/**
+ * Adds draft server-sync state and persistent tombstones for server draft deletes that still
+ * need retrying. Existing local drafts were never sent to the server, so they start as
+ * not-yet-synced (serverSynced = 0) with a pending push (pendingSync = 1); in-flight work must
+ * never be dropped by a destructive migration.
+ */
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `drafts` ADD COLUMN `serverSynced` INTEGER NOT NULL DEFAULT 0")
+        connection.execSQL("ALTER TABLE `drafts` ADD COLUMN `pendingSync` INTEGER NOT NULL DEFAULT 1")
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `draft_deletions` (" +
+                "`draftId` TEXT NOT NULL, " +
+                "`mailboxId` TEXT NOT NULL, " +
+                "PRIMARY KEY(`draftId`))",
+        )
     }
 }
 

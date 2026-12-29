@@ -65,6 +65,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.RenameFolderUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ReplyEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SaveCredentialsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SaveDraftUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.SyncDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SearchEmailsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SendDraftEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SendEmailUseCase
@@ -155,6 +156,7 @@ val useCaseModule = module {
     singleOf(::ForwardEmailUseCase)
     singleOf(::SendDraftEmailUseCase)
     singleOf(::SaveDraftUseCase)
+    singleOf(::SyncDraftUseCase)
     singleOf(::GetDraftUseCase)
     singleOf(::ObserveDraftsUseCase)
     singleOf(::DeleteDraftUseCase)

@@ -117,6 +117,29 @@ data class SendEmailResponseDto(
     @SerialName("status") val status: String,
 )
 
+/** Body of `POST ./drafts` and `PUT ./drafts/:id` (workers/index.ts `DraftBody`). */
+@Serializable
+data class DraftRequestDto(
+    @SerialName("to") val to: String? = null,
+    @SerialName("cc") val cc: String? = null,
+    @SerialName("bcc") val bcc: String? = null,
+    @SerialName("subject") val subject: String? = null,
+    @SerialName("body") val body: String,
+    @SerialName("in_reply_to") val inReplyTo: String? = null,
+    @SerialName("thread_id") val threadId: String? = null,
+    /** Only sent on create; the update route carries the id in its path. */
+    @SerialName("draft_id") val draftId: String? = null,
+)
+
+@Serializable
+data class DraftResponseDto(
+    @SerialName("id") val id: String = "",
+    @SerialName("status") val status: String = "",
+    @SerialName("subject") val subject: String = "",
+    @SerialName("recipient") val recipient: String = "",
+    @SerialName("date") val date: String = "",
+)
+
 @Serializable
 data class UpdateEmailDto(
     @SerialName("read") val read: Boolean? = null,

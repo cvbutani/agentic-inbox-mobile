@@ -27,6 +27,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.ReadAttachmentUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ReplyEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SaveDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SendEmailUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.SyncDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.util.ComposeRichText
 import com.sonicstarsolutions.agentic.inbox.util.EmailAddressUtils
 import com.sonicstarsolutions.agentic.inbox.util.HtmlTextExtractor
@@ -113,6 +114,8 @@ class ComposeViewModel(
     private val deleteDraftUseCase: DeleteDraftUseCase,
     /** Queues a failed offline/5xx send; null in tests that do not exercise the Outbox. */
     private val enqueueOutbox: EnqueueOutboxMessageUseCase? = null,
+    /** Pushes local drafts to the server; null in tests that only exercise local drafts. */
+    private val syncDraft: SyncDraftUseCase? = null,
     private val getMailboxes: GetMailboxesUseCase,
     private val lastSenderStore: LastSenderStore,
     private val readAttachment: ReadAttachmentUseCase,
@@ -156,6 +159,16 @@ class ComposeViewModel(
      * to (not the draft's own id), which is what actually decides the send path. Null means this
      * was a from-scratch compose saved as a draft, so sending falls back to a plain send. */
     private var editDraftInReplyTo: String? = null
+    private var editDraftThreadId: String? = null
+
+    /** True once this draft's id is known to exist on the server (updates use PUT). */
+    private var serverDraftExists: Boolean = false
+
+    /** Set synchronously when discard/send takes ownership of cleanup, so a queued save can't resurrect it. */
+    private var draftAbandoned: Boolean = false
+
+    /** Last draft revision timestamp; saves are strictly increasing even with a coarse clock. */
+    private var lastDraftTimestamp: Long = 0L
 
     /** Only user edits mark the composer dirty. Prefilled reply/forward text doesn't, so opening
      * a reply and backing straight out leaves no draft behind. */
@@ -182,8 +195,19 @@ class ComposeViewModel(
         viewModelScope.launch {
             if (domain != null && mailboxId.isBlank()) chooseSenderFor(domain)
             loadSender(currentMailboxId)
-            val resumed = draftId?.let { getDraftUseCase(it) }
+            // Resuming a saved local draft always uses Room. Opening a server draft from its
+            // thread uses the cached row only when it still has offline edits to push; otherwise
+            // the server's current copy is loaded so a newer web/agent edit wins.
+            val cachedId = draftId ?: emailId?.takeIf { mode == ComposeMode.EDIT_DRAFT }
+            val resumed = cachedId?.let { getDraftUseCase(it) }
+                ?.takeIf { draftId != null || it.pendingSync }
             if (resumed != null) {
+                serverDraftExists = resumed.serverSynced
+                lastDraftTimestamp = resumed.updatedAt
+                if (mode == ComposeMode.EDIT_DRAFT) {
+                    editDraftInReplyTo = resumed.originalEmailId
+                    editDraftThreadId = resumed.threadId
+                }
                 _state.update {
                     it.copy(
                         loading = false,
@@ -195,6 +219,9 @@ class ComposeViewModel(
                         draftId = resumed.id,
                         attachments = resumed.attachments,
                     )
+                }
+                if (resumed.pendingSync) {
+                    syncDraft?.invoke(resumed)?.onSuccess { serverDraftExists = true }
                 }
                 // Drafts store their files now; only a draft from before that (attachments unknown,
                 // not just empty) re-fetches a forward's originals.
@@ -294,12 +321,14 @@ class ComposeViewModel(
                         ComposeMode.FORWARD -> ComposePrefill.forForward(original, signature = signatureText)
                         ComposeMode.NEW -> PrefilledFields(to = "", cc = "", subject = "", body = if (!signatureText.isNullOrBlank()) "\n\n-- \n$signatureText" else "")
                         ComposeMode.EDIT_DRAFT -> {
-                            // Continuing an existing draft, not deriving a fresh reply/forward — its
+                            // Continuing an existing draft, not deriving a fresh reply/forward - its
                             // own current fields are the whole message, not a starting point to
                             // quote or re-prefix. The body still converts to editable text: server
                             // drafts (the Worker's AI writes these) are HTML, and the composer is
-                            // a plain TextField — raw markup would make the user edit angle brackets.
+                            // a plain TextField - raw markup would make the user edit angle brackets.
                             editDraftInReplyTo = original.inReplyTo
+                            editDraftThreadId = original.threadId ?: threadId
+                            serverDraftExists = true
                             PrefilledFields(
                                 to = original.recipient,
                                 cc = original.cc.orEmpty(),
@@ -317,6 +346,9 @@ class ComposeViewModel(
                             bcc = fields.bcc,
                             subject = fields.subject,
                             body = fields.body,
+                            // An existing server draft keeps its own id while being edited, so
+                            // autosave updates that same row instead of creating a second one.
+                            draftId = if (mode == ComposeMode.EDIT_DRAFT) emailId else it.draftId,
                         )
                     }
                     if (mode == ComposeMode.FORWARD) attachFilesOf(original)
@@ -462,10 +494,8 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         // The id is claimed here, on the first edit, rather than inside persistDraft: a debounced
         // autosave and a saveDraftNow racing each other would otherwise both see a null draftId
         // and mint one id each, leaving two rows in the Drafts folder for one message.
-        // The id is claimed here, on the first edit, rather than inside persistDraft: a debounced
-        // autosave and a saveDraftNow racing each other would otherwise both see a null draftId
-        // and mint one id each, leaving two rows in the Drafts folder for one message.
         if (_state.value.draftId == null) {
+            draftAbandoned = false
             _state.update { it.copy(draftId = newDraftId()) }
         }
         scheduleAutosave()
@@ -492,6 +522,7 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         val current = _state.value
         // Non-null in practice: edit() claims the id, and dirty is only set there.
         val id = current.draftId ?: return
+        val timestamp = maxOf(now(), lastDraftTimestamp + 1)
         val draft = Draft(
             id = id,
             mailboxId = currentMailboxId,
@@ -501,26 +532,44 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
             subject = current.subject,
             body = current.body,
             mode = mode.name,
-            originalEmailId = emailId,
-            threadId = threadId,
-            updatedAt = now(),
+            originalEmailId = if (mode == ComposeMode.EDIT_DRAFT) editDraftInReplyTo else emailId,
+            threadId = if (mode == ComposeMode.EDIT_DRAFT) editDraftThreadId ?: threadId else threadId,
+            updatedAt = timestamp,
             attachments = current.attachments,
             attachmentsPersisted = true,
+            serverSynced = serverDraftExists,
+            pendingSync = true,
         )
         if (draft.isEmpty) {
             // Everything's been cleared out - drop the draft rather than keep an empty row.
+            draftAbandoned = true
             current.draftId?.let { deleteDraftSafely(it) }
+            serverDraftExists = false
             _state.update { it.copy(draftId = null) }
             return
         }
-        saveDraftUseCase(draft)
-        _state.update { it.copy(draftId = id) }
+        lastDraftTimestamp = timestamp
+        // Local save and network push share the sync mutex with delete. The save is dropped if
+        // discard/send cleanup ran while it was waiting for its turn.
+        val shouldSave = { !draftAbandoned && !_state.value.discarded && !_state.value.sent }
+        val sync = syncDraft
+        if (sync != null) {
+            val result = sync.saveAndSync(draft, shouldSave)
+            if (shouldSave()) {
+                if (result.isSuccess) serverDraftExists = true
+                _state.update { it.copy(draftId = id) }
+            }
+        } else {
+            saveDraftUseCase(draft)
+            _state.update { it.copy(draftId = id) }
+        }
     }
 
     fun discardDraft() {
         autosaveJob?.cancel()
         autosaveJob = null
         val id = _state.value.draftId
+        draftAbandoned = true
         _state.update { it.copy(discarded = true) }
         // Also external: discarding navigates away, taking viewModelScope with it.
         externalScope.launch {
@@ -583,7 +632,12 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
                     }
                 if (enqueued) {
                     // The message now lives in the Outbox; its composer draft has served its purpose.
-                    _state.value.draftId?.let { deleteDraftSafely(it) }
+                    // Cleanup goes through the sync boundary so an in-flight or queued save can't
+                    // recreate the draft. EDIT_DRAFT's server row is cleaned by the Outbox after
+                    // send succeeds, so don't touch it when there was no local draft row.
+                    draftAbandoned = true
+                    _state.value.draftId?.let { deleteDraftSafely(it, serverRowHandledElsewhere = true) }
+                    serverDraftExists = false
                     if (domain != null && currentMailboxId.isNotBlank()) lastSenderStore.remember(domain, currentMailboxId)
                     _state.update { it.copy(sending = false, sent = true, queued = true, draftId = null) }
                     return@launch
@@ -652,10 +706,22 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         _state.update { it.copy(sending = true, errorMessage = null) }
     }
 
-    /** Deletes a draft's Room row, logging any failure instead of crashing the composer. */
-    private suspend fun deleteDraftSafely(id: String) {
+    /**
+     * Removes a draft through the sync boundary when present, passing the mailbox so cleanup can
+     * still delete a server row when the local row was already dropped. Tests without a sync use
+     * case fall back to local delete plus the explicit email delete for EDIT_DRAFT. Failures are
+     * logged instead of crashing the composer.
+     */
+    private suspend fun deleteDraftSafely(id: String, serverRowHandledElsewhere: Boolean = false) {
         try {
-            deleteDraftUseCase(id)
+            if (syncDraft != null) {
+                deleteDraftUseCase(id, currentMailboxId)
+            } else {
+                deleteDraftUseCase(id)
+                if (!serverRowHandledElsewhere && mode == ComposeMode.EDIT_DRAFT) {
+                    deleteEmailUseCase(currentMailboxId, id)
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -679,18 +745,19 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
     }
 
     private suspend fun finishSending(result: Result<Unit>, failureFallback: String) {
+        val draftOwnId = _state.value.draftId ?: if (mode == ComposeMode.EDIT_DRAFT) emailId else null
         result
             .onSuccess {
                 // The message is out (or queued); its draft has served its purpose. A send that
-                // failed keeps the draft, so nothing the user wrote is lost.
-                _state.value.draftId?.let { deleteDraftSafely(it) }
-                // EDIT_DRAFT's draft is a real row on the server (emailId is its id), separate
-                // from the local-only one above — best-effort, same reasoning as
-                // SendDraftEmailUseCase: the send already succeeded, so a cleanup failure here
-                // must not be reported as this send having failed.
-                if (mode == ComposeMode.EDIT_DRAFT) emailId?.let { deleteEmailUseCase(currentMailboxId, it) }
+                // failed keeps the draft, so nothing the user wrote is lost. Cleanup goes through
+                // the draft sync boundary so an in-flight or queued save can't recreate the draft.
+                draftAbandoned = true
+                if (draftOwnId != null) {
+                    deleteDraftSafely(draftOwnId)
+                }
                 // Next time, All inboxes starts from the mailbox that was just used.
                 if (domain != null && currentMailboxId.isNotBlank()) lastSenderStore.remember(domain, currentMailboxId)
+                serverDraftExists = false
                 _state.update { it.copy(sending = false, sent = true, draftId = null) }
             }
             .onFailure { t ->
