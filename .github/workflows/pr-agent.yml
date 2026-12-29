@@ -11,6 +11,15 @@
 #   PR_AGENT_MODEL    - optional model override for the selected provider
 #
 # Manual runs: Actions -> PR Agent -> Run workflow (choose provider, optional model, PR number).
+#
+# Cost/observability:
+#   - run details (model, tokens, time, AI calls) are included in review comments
+#   - automatic runs skip an unchanged PR diff; manual runs always execute
+#   - /commands are accepted only from OWNER, MEMBER, or COLLABORATOR comments
+#   - each provider has a fallback model for transient failures
+#
+# Cross-repo context: the allowlist below enables the sibling repository file
+# referenced in .pr_agent.toml (SonicStar-Solutions/agentic-inbox for this repo).
 
 name: PR Agent
 
@@ -34,7 +43,7 @@ on:
           - opencode_go
           - openrouter
       model:
-        description: "Model override (leave empty to use the provider's default)"
+        description: "Model override (full PR-Agent model ID; leave empty for the provider default)"
         type: string
         required: false
 
@@ -46,7 +55,15 @@ permissions:
 jobs:
   pr_agent_job:
     name: PR Agent
-    if: ${{ github.event.sender.type != 'Bot' && (github.event_name != 'issue_comment' || github.event.issue.pull_request != null) }}
+    if: >-
+      github.event.sender.type != 'Bot' &&
+      (
+        github.event_name != 'issue_comment' ||
+        (
+          github.event.issue.pull_request != null &&
+          contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+        )
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -75,9 +92,11 @@ jobs:
           case "$PROVIDER" in
             opencode_go)
               DEFAULT_MODEL="opencode_go/deepseek-v4.1-flash"
+              FALLBACK_MODEL="opencode_go/glm-5.3-flash"
               ;;
             openrouter)
               DEFAULT_MODEL="openrouter/nvidia/nemotron-3.5-super-vl:free"
+              FALLBACK_MODEL="openrouter/nvidia/nemotron-3.5-lightning:free"
               ;;
             *)
               echo "::error::Unsupported provider '$PROVIDER'. Use 'opencode_go' or 'openrouter'."
@@ -86,9 +105,15 @@ jobs:
           esac
 
           MODEL="${MODEL_OVERRIDE:-$DEFAULT_MODEL}"
+          if [ "$MODEL" = "$FALLBACK_MODEL" ]; then
+            FALLBACK_MODELS='[]'
+          else
+            FALLBACK_MODELS="[\"$FALLBACK_MODEL\"]"
+          fi
           echo "provider=$PROVIDER" >> "$GITHUB_OUTPUT"
           echo "model=$MODEL" >> "$GITHUB_OUTPUT"
-          echo "PR-Agent will use provider '$PROVIDER' with model '$MODEL'"
+          echo "fallback_models=$FALLBACK_MODELS" >> "$GITHUB_OUTPUT"
+          echo "PR-Agent will use provider '$PROVIDER' with model '$MODEL' (fallback: $FALLBACK_MODELS)"
 
       - name: PR Agent (automatic reviews and PR comments)
         if: ${{ github.event_name != 'workflow_dispatch' }}
@@ -98,7 +123,12 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           config.model: ${{ steps.resolve.outputs.model }}
-          config.fallback_models: '[]'
+          config.fallback_models: ${{ steps.resolve.outputs.fallback_models }}
+          config.output_run_details: "true"
+          config.skip_unchanged_diff: "true"
+          # Optional cross-repo context allowlist (host-only); used by .pr_agent.toml.
+          config.repo_context_sibling_repos: '["SonicStar-Solutions/agentic-inbox"]'
+          config.repo_context_sibling_namespaces: '["SonicStar-Solutions"]'
           # Sends x-opencode-session per PR (required by OpenCode Go, helps prompt caching).
           LITELLM.ADD_SESSION_ID_TO_REQUESTS: "true"
           github_action_config.auto_review: "true"
@@ -113,7 +143,10 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           CONFIG__MODEL: ${{ steps.resolve.outputs.model }}
-          CONFIG__FALLBACK_MODELS: "[]"
+          CONFIG__FALLBACK_MODELS: ${{ steps.resolve.outputs.fallback_models }}
+          CONFIG__OUTPUT_RUN_DETAILS: "true"
+          CONFIG__REPO_CONTEXT_SIBLING_REPOS: '["SonicStar-Solutions/agentic-inbox"]'
+          CONFIG__REPO_CONTEXT_SIBLING_NAMESPACES: '["SonicStar-Solutions"]'
           LITELLM__ADD_SESSION_ID_TO_REQUESTS: "true"
           PR_NUMBER: ${{ inputs.pr_number }}
         run: |
@@ -123,6 +156,9 @@ jobs:
             -e OPENROUTER_API_KEY \
             -e CONFIG__MODEL \
             -e CONFIG__FALLBACK_MODELS \
+            -e CONFIG__OUTPUT_RUN_DETAILS \
+            -e CONFIG__REPO_CONTEXT_SIBLING_REPOS \
+            -e CONFIG__REPO_CONTEXT_SIBLING_NAMESPACES \
             -e LITELLM__ADD_SESSION_ID_TO_REQUESTS \
             pragent/pr-agent:latest \
             --pr_url="https://github.com/${GITHUB_REPOSITORY}/pull/${PR_NUMBER}" \

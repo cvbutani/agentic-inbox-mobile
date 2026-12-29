@@ -1,7 +1,41 @@
+[config]
+# Optional cross-repo context: the host allowlist in .github/workflows/pr-agent.yml
+# approves this sibling repository file for review prompts.
+repo_context_files = [
+    "AGENTS.md",
+    { repo_id = "SonicStar-Solutions/agentic-inbox", file_path = "workers/lib/schemas.ts" },
+]
+
 [pr_reviewer]
 extra_instructions = """
 Context: Kotlin Multiplatform / Compose Multiplatform mobile app (Android + iOS) talking to the Cloudflare Worker backend.
 Focus on: coroutine/Flow cancellation and lifecycle, Compose state/recomposition issues, Android/iOS parity, serialization and API backward compatibility, offline/error states, and accessibility.
+Verify the PR against the linked issue and its acceptance criteria when one is available; flag a missing issue link for non-trivial changes.
 Ignore generated build files, fastlane metadata, and version bumps.
 """
-num_max_findings = 5
+num_max_findings = 6
+min_finding_confidence = 6
+require_failure_modes = true
+require_priority_files = true
+require_risk_assessment = true
+enable_large_pr_chunking = true
+max_number_of_calls = 4
+
+[pr_code_suggestions]
+committable_code_suggestions = true
+
+[ignore]
+glob = [
+    "**/build/**",
+    "**/.gradle/**",
+    "**/.kotlin/**",
+    "**/.idea/**",
+    "**/captures/**",
+    "**/.cxx/**",
+    "**/.externalNativeBuild/**",
+    "**/local.properties",
+    "**/Pods/**",
+    "**/xcuserdata/**",
+    "**/fastlane/metadata/**",
+    "**/fastlane/screenshots/**",
+]
