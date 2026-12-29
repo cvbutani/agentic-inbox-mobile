@@ -3,6 +3,7 @@ package com.sonicstarsolutions.agentic.inbox.data.repository
 import com.sonicstarsolutions.agentic.inbox.data.local.EmailDao
 import com.sonicstarsolutions.agentic.inbox.data.local.EmailEntity
 import com.sonicstarsolutions.agentic.inbox.data.network.AgenticInboxApi
+import com.sonicstarsolutions.agentic.inbox.data.network.isAuthenticationFailure
 import com.sonicstarsolutions.agentic.inbox.data.network.safeApiCall
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.BulkRequestDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.EmailMetadataDto
@@ -18,11 +19,13 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailPage
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
 import com.sonicstarsolutions.agentic.inbox.domain.model.Label
+import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import com.sonicstarsolutions.agentic.inbox.domain.model.SearchQuery
+import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
 import com.sonicstarsolutions.agentic.inbox.util.EmailAddressUtils
 import com.sonicstarsolutions.agentic.inbox.util.EmailBodyHtml
@@ -50,6 +53,9 @@ class EmailRepositoryImpl(
             emailDao.upsertAll(result.emails.map { it.toEntity(mailboxId, folder) })
         }
         if (networkResult.isSuccess) return networkResult
+        // Rejected credentials are not "offline": let the caller see the failure so background
+        // checks can surface it instead of quietly re-reading the cache forever.
+        if (networkResult.exceptionOrNull()?.isAuthenticationFailure() == true) return networkResult
 
         val cached = emailDao.getForFolder(mailboxId, folder).map { it.toDomain() }
         return if (cached.isNotEmpty()) Result.success(EmailPage(cached, cached.size)) else networkResult
@@ -181,6 +187,26 @@ class EmailRepositoryImpl(
 
     override suspend fun forwardEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit> =
         safeApiCall { api.forwardEmail(mailboxId, emailId, request.toDto()) }.map {}
+
+    override suspend fun applyLocalAction(
+        mailboxId: String,
+        emailId: String,
+        action: NewMailAction,
+        threadId: String?,
+        isConversation: Boolean,
+    ) {
+        val thread = threadId?.takeIf { isConversation && it.isNotBlank() }
+        when (action) {
+            NewMailAction.MARK_READ ->
+                if (thread != null) emailDao.markThreadRead(mailboxId, thread) else emailDao.markRead(mailboxId, emailId)
+            NewMailAction.ARCHIVE ->
+                if (thread != null) {
+                    emailDao.deleteThreadInFolder(mailboxId, thread, SystemFolders.INBOX)
+                } else {
+                    emailDao.deleteById(mailboxId, emailId)
+                }
+        }
+    }
 
     override suspend fun clearCache() = emailDao.deleteAll()
 }

@@ -6,7 +6,8 @@ import com.sonicstarsolutions.agentic.inbox.platform.NewMailNotifier
 
 /**
  * Records that the user has the Inbox in front of them, so none of it is notified later, and
- * removes the notifications that are now stale.
+ * removes the notifications that are now stale. Viewing the list does not mark any message read,
+ * so unread counts and the icon badge are left to the background check and explicit actions.
  */
 class MarkInboxSeenUseCase(
     private val state: NewMailStateRepository,
@@ -19,6 +20,8 @@ class MarkInboxSeenUseCase(
             shown.mapNotNull { it.receivedAtMillis() }.maxOrNull()?.let { state.advanceWatermark(id, it) }
             notifier.clear(id)
         }
-        if (byMailbox.isEmpty() && mailboxId.isNotBlank()) notifier.clear(mailboxId)
+        if (byMailbox.isEmpty() && mailboxId.isNotBlank()) {
+            notifier.clear(mailboxId)
+        }
     }
 }

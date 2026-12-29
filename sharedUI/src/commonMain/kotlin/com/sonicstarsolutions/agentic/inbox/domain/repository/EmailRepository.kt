@@ -4,6 +4,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.BulkAction
 import com.sonicstarsolutions.agentic.inbox.domain.model.BulkOutcome
 import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailPage
+import com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction
 import com.sonicstarsolutions.agentic.inbox.domain.model.SearchQuery
 
 interface EmailRepository {
@@ -58,6 +59,18 @@ interface EmailRepository {
     suspend fun sendEmail(mailboxId: String, request: ComposeEmailRequest): Result<Unit>
     suspend fun replyEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit>
     suspend fun forwardEmail(mailboxId: String, emailId: String, request: ComposeEmailRequest): Result<Unit>
+
+    /**
+     * Applies an action taken outside the list (from a notification) to the locally cached rows, so
+     * an open or offline list reflects it immediately. Cache only; never throws over a cache miss.
+     */
+    suspend fun applyLocalAction(
+        mailboxId: String,
+        emailId: String,
+        action: NewMailAction,
+        threadId: String? = null,
+        isConversation: Boolean = false,
+    )
 
     /** Wipes every locally cached email for every mailbox/folder. See [MailboxRepository.clearCache]. */
     suspend fun clearCache()

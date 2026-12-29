@@ -22,6 +22,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Runs Archive / Mark as read when tapped on a new-mail notification, even with the
+             app backgrounded or swiped away. Not exported; only our own PendingIntents reach it. -->
+        <receiver
+            android:name="com.sonicstarsolutions.agentic.inbox.platform.NewMailActionReceiver"
+            android:exported="false" />
+
         <!-- Grants external viewers/share targets read access to cached attachment files
              (AndroidAttachmentOpener builds content URIs against this authority). -->
         <provider

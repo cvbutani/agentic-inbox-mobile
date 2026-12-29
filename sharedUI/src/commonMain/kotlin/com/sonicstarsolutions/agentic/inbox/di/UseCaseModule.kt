@@ -14,8 +14,10 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.UpdateLabelUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ClearCredentialsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ClearLocalCacheUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SignOutUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.HandleNewMailActionUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.MarkInboxSeenUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.NewMailChecker
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshAppBadgeUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RunBackgroundMailCheckUseCase
 import com.sonicstarsolutions.agentic.inbox.platform.AppVisibility
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshNewMailChecksUseCase
@@ -66,6 +68,8 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.SetEmailReadUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SetEmailStarredUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.StageCredentialsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ValidateConnectionUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.repository.EmailRepository
+import com.sonicstarsolutions.agentic.inbox.domain.repository.FolderRepository
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 
@@ -77,13 +81,33 @@ val useCaseModule = module {
     singleOf(::ClearLocalCacheUseCase)
     singleOf(::StopNewMailChecksUseCase)
     singleOf(::SignOutUseCase)
+    singleOf(::RefreshAppBadgeUseCase)
     singleOf(::MarkInboxSeenUseCase)
     singleOf(::RefreshNewMailChecksUseCase)
     singleOf(::RunBackgroundMailCheckUseCase)
+    // Notification actions sync the badge themselves, so they use the raw repositories rather
+    // than the badge-syncing wrappers (which would fetch folders again and repost the badge).
+    single {
+        val rawEmail = get<EmailRepository>(RawRepository)
+        HandleNewMailActionUseCase(
+            loadCredentials = get(),
+            observeCredentials = get(),
+            bulkUpdateEmails = BulkUpdateEmailsUseCase(rawEmail),
+            moveEmail = MoveEmailUseCase(rawEmail),
+            emails = rawEmail,
+            folders = get<FolderRepository>(RawRepository),
+            state = get(),
+            notifier = get(),
+            refreshBadge = get<RefreshAppBadgeUseCase>(),
+        )
+    }
     // Written out because the clock is defaulted, not injected.
     single {
         val visibility = get<AppVisibility>()
-        NewMailChecker(get(), get(), get(), get(), get(), isAppInForeground = { visibility.isForeground })
+        NewMailChecker(
+            get(), get(), get(), get(), get(), get(), get<RefreshAppBadgeUseCase>(),
+            isAppInForeground = { visibility.isForeground },
+        )
     }
     singleOf(::LoadCredentialsUseCase)
     singleOf(::ValidateConnectionUseCase)

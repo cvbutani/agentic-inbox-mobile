@@ -243,9 +243,25 @@ Still to do on a Mac, with a **real iPhone** (the simulator rejects background t
 Done, plus `docs/index.html` and `PRODUCT.md` (which sits outside this repository). The privacy policy's
 effective date is 2026-12-04; move it to the release date if that differs.
 
+## Follow-up: notification actions, quiet hours, badge
+
+Implemented after the phases above:
+
+- Individual notifications offer **Archive** and **Mark as read** without opening the app. Android routes
+  them through an exported=false `BroadcastReceiver`; iOS registers notification actions and handles them
+  in the notification-center delegate. Both run `HandleNewMailActionUseCase`, which updates the server,
+  the local Room cache, the notification itself and the icon badge.
+- **Quiet hours** live in App Settings → Notifications (start/end local time, overnight windows supported;
+  start equal to end is treated as an empty window). During the window notifications are posted silently
+  and new-mail state/watermarks still advance.
+- The **app icon badge** follows the total unread Inbox count of enabled mailboxes via `AppBadge`
+  (Android: a silent low-importance notification with showBadge; iOS: `applicationIconBadgeNumber`),
+  updating on checks and clearing when an Inbox is seen or the last unread action is handled.
+- Repeated background authentication failures (401/403 or Cloudflare Access sign-in redirects) are
+  counted in `NewMailState` and surface a quiet notice in App Settings → Notifications after two runs.
+
 ## Out of scope
 
 - Real push (relay, FCM/APNs, UnifiedPush). If it comes later, it can feed the same `NewMailChecker` from a
   push wake-up, and polling stays as the fallback.
-- Notification actions (Archive, Mark read) from the notification. Good follow-up once Phase 3 lands.
-- Quiet hours.
+- Notification Reply from the notification itself.

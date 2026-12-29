@@ -97,6 +97,9 @@ class FakeFolderRepository(
 
     var getFoldersCalls = 0
 
+    /** Optional per-mailbox handler; when set it overrides [result]. */
+    var handler: ((String) -> Result<List<Folder>>)? = null
+
     var domainResult: Result<List<Folder>> = Result.success(SystemFolders.defaults)
     var getDomainFoldersCalls = 0
 
@@ -107,7 +110,7 @@ class FakeFolderRepository(
 
     override suspend fun getFolders(mailboxId: String): Result<List<Folder>> {
         getFoldersCalls++
-        return result
+        return handler?.invoke(mailboxId) ?: result
     }
 
     override suspend fun createFolder(mailboxId: String, name: String): Result<Folder> {
@@ -381,6 +384,26 @@ class FakeEmailRepository(
         forwardCalls += ForwardCall(mailboxId, emailId, request)
         sendGate?.await()
         return forwardResult
+    }
+
+    data class LocalActionCall(
+        val mailboxId: String,
+        val emailId: String,
+        val action: com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction,
+        val threadId: String? = null,
+        val isConversation: Boolean = false,
+    )
+
+    val localActionCalls = mutableListOf<LocalActionCall>()
+
+    override suspend fun applyLocalAction(
+        mailboxId: String,
+        emailId: String,
+        action: com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction,
+        threadId: String?,
+        isConversation: Boolean,
+    ) {
+        localActionCalls += LocalActionCall(mailboxId, emailId, action, threadId, isConversation)
     }
 
     var clearCacheCalled: Boolean = false

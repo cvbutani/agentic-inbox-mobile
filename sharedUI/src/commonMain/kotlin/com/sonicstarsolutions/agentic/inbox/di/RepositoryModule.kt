@@ -2,6 +2,8 @@ package com.sonicstarsolutions.agentic.inbox.di
 
 import com.sonicstarsolutions.agentic.inbox.data.local.KSafeCredentialsStorage
 import com.sonicstarsolutions.agentic.inbox.data.repository.AttachmentRepositoryImpl
+import com.sonicstarsolutions.agentic.inbox.data.repository.BadgeSyncingEmailRepository
+import com.sonicstarsolutions.agentic.inbox.data.repository.BadgeSyncingFolderRepository
 import com.sonicstarsolutions.agentic.inbox.data.repository.ConnectionRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.CredentialsRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.DraftRepositoryImpl
@@ -37,7 +39,11 @@ import com.sonicstarsolutions.agentic.inbox.data.repository.NotificationSettings
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NewMailStateRepository
 import com.sonicstarsolutions.agentic.inbox.domain.repository.NotificationSettingsRepository
 import eu.anifantakis.lib.ksafe.KSafe
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
+
+/** Unwrapped repositories for background paths that manage badge sync themselves. */
+internal val RawRepository = named("raw")
 
 val repositoryModule = module {
     single<CredentialsRepository> {
@@ -54,8 +60,14 @@ val repositoryModule = module {
     }
     single<NewMailStateRepository> { NewMailStateRepositoryImpl(KSafeNewMailStateStorage(get<KSafe>())) }
     single<MailboxRepository> { MailboxRepositoryImpl(get(), get()) }
-    single<EmailRepository> { EmailRepositoryImpl(get(), get()) }
-    single<FolderRepository> { FolderRepositoryImpl(get(), get()) }
+    single<FolderRepository>(qualifier = RawRepository) { FolderRepositoryImpl(get(), get()) }
+    single<FolderRepository> {
+        BadgeSyncingFolderRepository(get(RawRepository), get(), get())
+    }
+    single<EmailRepository>(qualifier = RawRepository) { EmailRepositoryImpl(get(), get()) }
+    single<EmailRepository> {
+        BadgeSyncingEmailRepository(get(RawRepository), get())
+    }
     single<LabelRepository> { LabelRepositoryImpl(get()) }
     single<ScheduleRepository> { ScheduleRepositoryImpl(get()) }
     single<ContactRepository> { ContactRepositoryImpl(get()) }

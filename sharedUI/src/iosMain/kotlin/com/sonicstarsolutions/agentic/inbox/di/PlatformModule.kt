@@ -9,6 +9,8 @@ import com.sonicstarsolutions.agentic.inbox.data.local.buildWithDefaults
 import com.sonicstarsolutions.agentic.inbox.platform.AppInfo
 import com.sonicstarsolutions.agentic.inbox.platform.AttachmentOpener
 import com.sonicstarsolutions.agentic.inbox.platform.IosAppVisibility
+import com.sonicstarsolutions.agentic.inbox.platform.AppBadge
+import com.sonicstarsolutions.agentic.inbox.platform.IosAppBadge
 import com.sonicstarsolutions.agentic.inbox.platform.IosNewMailNotifier
 import com.sonicstarsolutions.agentic.inbox.platform.IosNewMailScheduler
 import com.sonicstarsolutions.agentic.inbox.platform.AppVisibility
@@ -39,6 +41,7 @@ val platformSettingsDataStoreModule = module {
     single<AppInfo> { IosAppInfo() }
     single<NotificationPermission> { IosNotificationPermission() }
     single<NewMailNotifier> { IosNewMailNotifier(get()) }
+    single<AppBadge> { IosAppBadge(get()) }
     single { IosNewMailScheduler() }
     single<NewMailScheduler> { get<IosNewMailScheduler>() }
     single { IosAppVisibility() }

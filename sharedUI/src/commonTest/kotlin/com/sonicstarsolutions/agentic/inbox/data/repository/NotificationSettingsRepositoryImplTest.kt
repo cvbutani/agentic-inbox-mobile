@@ -2,6 +2,7 @@ package com.sonicstarsolutions.agentic.inbox.data.repository
 
 import com.sonicstarsolutions.agentic.inbox.domain.model.MailboxNotificationOverride
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
+import com.sonicstarsolutions.agentic.inbox.domain.model.QuietHours
 import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNotificationSettingsStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -110,5 +111,31 @@ class NotificationSettingsRepositoryImplTest {
         repository.forgetMailbox("a")
 
         assertEquals(setOf("b"), repository.settings.value.mailboxes.keys)
+    }
+
+    @Test
+    fun `quiet hours default off, persist, and hydrate`() = runTest {
+        val storage = InMemoryNotificationSettingsStorage()
+        val repository = buildRepository(storage)
+
+        repository.setQuietHoursEnabled(true)
+        repository.setQuietHoursStart(23 * 60 + 15)
+        repository.setQuietHoursEnd(6 * 60 + 45)
+
+        val expected = QuietHours(enabled = true, startMinute = 1395, endMinute = 405)
+        assertEquals(expected, repository.settings.value.quietHours)
+        assertEquals(expected, storage.stored.quietHours)
+        assertEquals(expected, buildRepository(storage).settings.value.quietHours)
+    }
+
+    @Test
+    fun `quiet time values outside a day are clamped`() = runTest {
+        val repository = buildRepository(InMemoryNotificationSettingsStorage())
+
+        repository.setQuietHoursStart(-5)
+        repository.setQuietHoursEnd(5000)
+
+        assertEquals(0, repository.settings.value.quietHours.startMinute)
+        assertEquals(1439, repository.settings.value.quietHours.endMinute)
     }
 }

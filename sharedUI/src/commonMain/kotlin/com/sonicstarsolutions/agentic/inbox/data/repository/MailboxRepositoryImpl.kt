@@ -5,6 +5,7 @@ import com.sonicstarsolutions.agentic.inbox.data.local.MailboxEntity
 import com.sonicstarsolutions.agentic.inbox.data.network.AgenticInboxApi
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.CreateMailboxDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.MailboxDto
+import com.sonicstarsolutions.agentic.inbox.data.network.isAuthenticationFailure
 import com.sonicstarsolutions.agentic.inbox.data.network.safeApiCall
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.DomainSettingsDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.UpdateDomainSettingsDto
@@ -37,6 +38,10 @@ class MailboxRepositoryImpl(
             mailboxDao.upsertAll(merged.map { it.toEntity() })
             return Result.success(merged)
         }
+
+        // Rejected credentials must reach the caller (background checks count them), not be
+        // hidden behind the cached mailbox list.
+        if (networkResult.exceptionOrNull()?.isAuthenticationFailure() == true) return networkResult
 
         val cached = mailboxDao.getAll().map { it.toDomain() }
         return if (cached.isNotEmpty()) Result.success(cached) else networkResult

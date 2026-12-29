@@ -114,4 +114,64 @@ class NotificationSettingsTest {
         assertEquals(listOf(15, 30, 60, 120, 240), NotificationIntervals.choices)
         assertTrue(NotificationSettings().defaultIntervalMinutes in NotificationIntervals.choices)
     }
+
+    @Test
+    fun `quiet hours are off by default`() {
+        val quiet = NotificationSettings().quietHours
+
+        assertFalse(quiet.enabled)
+        assertFalse(quiet.isActiveAtMinute(23 * 60))
+    }
+
+    @Test
+    fun `a same-day quiet window is start inclusive and end exclusive`() {
+        val quiet = QuietHours(enabled = true, startMinute = 9 * 60, endMinute = 17 * 60)
+
+        assertFalse(quiet.isActiveAtMinute(8 * 60 + 59))
+        assertTrue(quiet.isActiveAtMinute(9 * 60))
+        assertTrue(quiet.isActiveAtMinute(16 * 60 + 59))
+        assertFalse(quiet.isActiveAtMinute(17 * 60))
+    }
+
+    @Test
+    fun `an overnight quiet window crosses midnight`() {
+        val quiet = QuietHours(enabled = true, startMinute = 22 * 60, endMinute = 7 * 60)
+
+        assertFalse(quiet.isActiveAtMinute(21 * 60 + 59))
+        assertTrue(quiet.isActiveAtMinute(22 * 60))
+        assertTrue(quiet.isActiveAtMinute(23 * 60 + 59))
+        assertTrue(quiet.isActiveAtMinute(0))
+        assertTrue(quiet.isActiveAtMinute(6 * 60 + 59))
+        assertFalse(quiet.isActiveAtMinute(7 * 60))
+        assertFalse(quiet.isActiveAtMinute(12 * 60))
+    }
+
+    @Test
+    fun `a window whose start and end match is empty, not all day`() {
+        val quiet = QuietHours(enabled = true, startMinute = 22 * 60, endMinute = 22 * 60)
+
+        assertFalse(quiet.isActiveAtMinute(22 * 60))
+        assertFalse(quiet.isActiveAtMinute(3 * 60))
+    }
+
+    @Test
+    fun `quiet hours read the local time of the given zone`() {
+        // t0 is 08:00 UTC; in UTC+2 it is 10:00 local.
+        val fromSevenToNine = QuietHours(enabled = true, startMinute = 7 * 60, endMinute = 9 * 60)
+
+        assertTrue(fromSevenToNine.isActiveAt(t0, kotlinx.datetime.TimeZone.UTC))
+        assertFalse(fromSevenToNine.isActiveAt(t0, kotlinx.datetime.TimeZone.of("UTC+2")))
+    }
+
+    @Test
+    fun `times format as 24-hour clock labels`() {
+        assertEquals("22:00", formatMinuteOfDay(22 * 60))
+        assertEquals("07:05", formatMinuteOfDay(7 * 60 + 5))
+        assertEquals("00:00", formatMinuteOfDay(24 * 60))
+    }
+
+    private companion object {
+        /** 08:00 UTC. */
+        const val t0 = 1_800_000_000_000L
+    }
 }

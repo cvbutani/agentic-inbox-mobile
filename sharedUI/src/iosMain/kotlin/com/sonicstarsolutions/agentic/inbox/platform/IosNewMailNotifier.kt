@@ -33,10 +33,19 @@ class IosNewMailNotifier(private val permission: NotificationPermission) : NewMa
             setTitle(notice.title)
             setBody(notice.text)
             setSubtitle(if (batch.showIndividually) "" else batch.mailboxName)
-            setSound(UNNotificationSound.defaultSound)
+            // Quiet hours: still delivered, just silent.
+            setSound(if (batch.silent) null else UNNotificationSound.defaultSound)
             setThreadIdentifier("mail:${batch.mailboxId}")
-            val target = MailTarget(batch.mailboxId, batch.mailboxName, notice.emailId, notice.threadId)
+            val target = MailTarget(
+                mailboxId = batch.mailboxId,
+                mailboxName = batch.mailboxName,
+                emailId = notice.emailId,
+                threadId = notice.threadId,
+                isConversation = notice.isConversation,
+                unreadCount = notice.unreadCount,
+            )
             setUserInfo(target.toUserInfo().entries.associate { (key, value) -> key as Any? to value as Any? })
+            if (notice.emailId != null) setCategoryIdentifier(MAIL_ACTION_CATEGORY)
         }
         val request = UNNotificationRequest.requestWithIdentifier(
             identifier = prefix(batch.mailboxId) + (notice.emailId ?: "summary"),
@@ -61,6 +70,10 @@ class IosNewMailNotifier(private val permission: NotificationPermission) : NewMa
                 .filter { it.startsWith(prefix(mailboxId)) }
             if (ids.isNotEmpty()) center.removeDeliveredNotificationsWithIdentifiers(ids)
         }
+    }
+
+    override fun dismiss(mailboxId: String, emailId: String) {
+        center.removeDeliveredNotificationsWithIdentifiers(listOf(prefix(mailboxId) + emailId))
     }
 
     override fun clearAll() = center.removeAllDeliveredNotifications()

@@ -2,6 +2,7 @@ package com.sonicstarsolutions.agentic.inbox.data.repository
 
 import com.sonicstarsolutions.agentic.inbox.data.network.AgenticInboxApi
 import com.sonicstarsolutions.agentic.inbox.data.network.createAgenticInboxApi
+import com.sonicstarsolutions.agentic.inbox.data.network.isAuthenticationFailure
 import com.sonicstarsolutions.agentic.inbox.domain.model.BulkAction
 import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeAttachment
 import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
@@ -1068,5 +1069,82 @@ class EmailRepositoryImplTest {
         val page = repository.getEmails(mailboxId = "mb1", folder = "inbox", page = 1, limit = 25).getOrThrow()
 
         assertEquals("Dave Lee <dave@example.net>", page.emails.single().sender)
+    }
+
+    @Test
+    fun `applyLocalAction marks a cached message read and removes an archived one`() = runTest {
+        val dao = FakeEmailDao()
+        fun row(id: String) = EmailEntity(
+            mailboxId = "mb1", id = id, folderId = "inbox", subject = "s", sender = "a", recipient = "b",
+            date = "2026-07-16T00:00:00Z", read = false, starred = false, threadId = null, snippet = null,
+            threadUnreadCount = 2,
+        )
+        dao.upsertAll(listOf(row("e1"), row("e2")))
+        val repository = EmailRepositoryImpl(apiFor(MockEngine { _ -> respond(content = "", status = HttpStatusCode.InternalServerError) }), dao)
+
+        repository.applyLocalAction("mb1", "e1", com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction.MARK_READ)
+        repository.applyLocalAction("mb1", "e2", com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction.ARCHIVE)
+
+        val remaining = dao.getForFolder("mb1", "inbox").single()
+        assertEquals("e1", remaining.id)
+        assertEquals(true, remaining.read)
+        assertEquals(0, remaining.threadUnreadCount)
+    }
+
+    @Test
+    fun `applyLocalAction updates every cached message of a conversation`() = runTest {
+        val dao = FakeEmailDao()
+        fun row(id: String, threadId: String, folder: String = "inbox", read: Boolean = false) = EmailEntity(
+            mailboxId = "mb1", id = id, folderId = folder, subject = "s", sender = "a", recipient = "b",
+            date = "2026-07-16T00:00:00Z", read = read, starred = false, threadId = threadId, snippet = null,
+            threadUnreadCount = 2,
+        )
+        dao.upsertAll(
+            listOf(
+                row("e1", "t1"),
+                row("e2", "t1"),
+                row("e3", "t1", folder = "sent"),
+                row("other", "t2"),
+            ),
+        )
+        val repository = EmailRepositoryImpl(apiFor(MockEngine { _ -> respond(content = "", status = HttpStatusCode.InternalServerError) }), dao)
+
+        repository.applyLocalAction(
+            "mb1", "e1", com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction.MARK_READ,
+            threadId = "t1", isConversation = true,
+        )
+
+        assertTrue(dao.getForFolder("mb1", "inbox").filter { it.threadId == "t1" }.all { it.read && it.threadUnreadCount == 0 })
+        assertTrue(dao.getForFolder("mb1", "sent").single { it.id == "e3" }.read)
+        assertEquals(false, dao.getForFolder("mb1", "inbox").single { it.id == "other" }.read)
+
+        repository.applyLocalAction(
+            "mb1", "e1", com.sonicstarsolutions.agentic.inbox.domain.model.NewMailAction.ARCHIVE,
+            threadId = "t1", isConversation = true,
+        )
+
+        assertEquals(listOf("other"), dao.getForFolder("mb1", "inbox").map { it.id })
+        assertEquals(listOf("e3"), dao.getForFolder("mb1", "sent").map { it.id }, "other folders are untouched")
+    }
+
+    @Test
+    fun `a rejected token is surfaced instead of falling back to the cached inbox`() = runTest {
+        val dao = FakeEmailDao()
+        dao.upsertAll(
+            listOf(
+                EmailEntity(
+                    mailboxId = "mb1", id = "e1", folderId = "inbox", subject = "s", sender = "a",
+                    recipient = "b", date = "2026-07-16T00:00:00Z", read = false, starred = false,
+                    threadId = null, snippet = null, threadUnreadCount = 0,
+                ),
+            ),
+        )
+        val unauthorized = MockEngine { _ -> respond(content = "", status = HttpStatusCode.Unauthorized) }
+        val repository = EmailRepositoryImpl(apiFor(unauthorized), dao)
+
+        val result = repository.getEmails("mb1", "inbox", page = 1, limit = 50)
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()!!.isAuthenticationFailure())
     }
 }

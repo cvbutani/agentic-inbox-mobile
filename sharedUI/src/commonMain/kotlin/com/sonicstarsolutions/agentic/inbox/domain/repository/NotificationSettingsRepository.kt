@@ -18,4 +18,12 @@ interface NotificationSettingsRepository {
     suspend fun setMailboxInterval(mailboxId: String, minutes: Int?)
 
     suspend fun forgetMailbox(mailboxId: String)
+
+    suspend fun setQuietHoursEnabled(enabled: Boolean)
+
+    /** Minutes since midnight, clamped to a valid time of day. */
+    suspend fun setQuietHoursStart(minuteOfDay: Int)
+
+    /** Minutes since midnight, clamped to a valid time of day. */
+    suspend fun setQuietHoursEnd(minuteOfDay: Int)
 }

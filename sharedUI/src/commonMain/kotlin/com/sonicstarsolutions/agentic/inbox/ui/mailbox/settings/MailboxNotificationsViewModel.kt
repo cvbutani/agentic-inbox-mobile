@@ -49,7 +49,7 @@ class MailboxNotificationsViewModel(
     fun onEnabledChanged(enabled: Boolean) {
         viewModelScope.launch {
             repository.setMailboxEnabled(mailboxId, enabled)
-            refreshChecks()
+            refreshChecks(forgottenMailboxIds = if (enabled) emptyList() else listOf(mailboxId))
         }
     }
 

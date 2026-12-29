@@ -1,15 +1,19 @@
 package com.sonicstarsolutions.agentic.inbox.ui.mailbox.picker
 
+import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateMailboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteMailboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetAllowedDomainsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxesUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshAppBadgeUseCase
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailScheduler
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNotificationSettingsRepository
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshNewMailChecksUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
+import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNewMailStateStorage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,6 +50,9 @@ class MailboxPickerViewModelTest {
     private suspend fun MailboxPickerViewModel.awaitLoaded(): MailboxPickerUiState =
         state.first { !it.loading }
 
+    private val state = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
+    private val badge = FakeAppBadge()
+
     private fun buildViewModel(
         mailboxRepository: FakeMailboxRepository = FakeMailboxRepository(),
         notificationSettings: FakeNotificationSettingsRepository = FakeNotificationSettingsRepository(),
@@ -55,7 +62,13 @@ class MailboxPickerViewModelTest {
         createMailboxUseCase = CreateMailboxUseCase(mailboxRepository),
         getAllowedDomains = GetAllowedDomainsUseCase(mailboxRepository),
         deleteMailboxUseCase = DeleteMailboxUseCase(mailboxRepository),
-        refreshNewMailChecks = RefreshNewMailChecksUseCase(notificationSettings, mailboxRepository, scheduler),
+        refreshNewMailChecks = RefreshNewMailChecksUseCase(
+            notificationSettings,
+            mailboxRepository,
+            state,
+            scheduler,
+            RefreshAppBadgeUseCase(notificationSettings, state, badge),
+        ),
     )
 
     @Test
@@ -196,6 +209,25 @@ class MailboxPickerViewModelTest {
         assertTrue(viewModel.state.value.mailboxes.isEmpty())
         assertTrue(viewModel.state.value.mailboxDeleted)
         assertFalse(viewModel.state.value.deletingMailbox)
+    }
+
+    @Test
+    fun `deleting a mailbox forgets its unread count and refreshes the badge`() = runTest {
+        val mailboxes = listOf(
+            Mailbox(id = "mb1", email = "a@example.dev", name = "Alice"),
+            Mailbox(id = "mb2", email = "b@example.dev", name = "Bob"),
+        )
+        val mailboxRepository = FakeMailboxRepository(result = Result.success(mailboxes))
+        val settings = FakeNotificationSettingsRepository(NotificationSettings(enabled = true))
+        val viewModel = buildViewModel(mailboxRepository, notificationSettings = settings)
+        viewModel.awaitLoaded()
+        state.setUnreadCount("mb1", 2)
+        state.setUnreadCount("mb2", 3)
+
+        viewModel.deleteMailbox("mb1")
+
+        assertNull(state.unreadCounts()["mb1"])
+        assertEquals(3, badge.count)
     }
 
     @Test

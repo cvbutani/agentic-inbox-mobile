@@ -1,13 +1,18 @@
 package com.sonicstarsolutions.agentic.inbox.ui.settings
 
+import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.NotificationSettingsRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
+import com.sonicstarsolutions.agentic.inbox.domain.model.QuietHours
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshAppBadgeUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RefreshNewMailChecksUseCase
 import com.sonicstarsolutions.agentic.inbox.platform.AppInfo
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailScheduler
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNotificationPermission
+import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNewMailStateStorage
 import com.sonicstarsolutions.agentic.inbox.testutil.InMemoryNotificationSettingsStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +45,8 @@ class NotificationSettingsViewModelTest {
     private val storage = InMemoryNotificationSettingsStorage()
     private val permission = FakeNotificationPermission()
     private val scheduler = FakeNewMailScheduler()
+    private val badge = FakeAppBadge()
+    private val newMailState = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
     private val mailboxes = FakeMailboxRepository(
         result = Result.success(listOf(Mailbox(id = "a", email = "a@example.dev", name = "a"))),
     )
@@ -53,7 +60,14 @@ class NotificationSettingsViewModelTest {
         return NotificationSettingsViewModel(
             repository = repository,
             permission = permission,
-            refreshChecks = RefreshNewMailChecksUseCase(repository, mailboxes, scheduler),
+            refreshChecks = RefreshNewMailChecksUseCase(
+                repository,
+                mailboxes,
+                newMailState,
+                scheduler,
+                RefreshAppBadgeUseCase(repository, newMailState, badge),
+            ),
+            newMailState = newMailState,
             appInfo = appInfo,
         )
     }
@@ -178,5 +192,60 @@ class NotificationSettingsViewModelTest {
             listOf("15 minutes", "30 minutes", "1 hour", "2 hours", "4 hours"),
             listOf(15, 30, 60, 120, 240).map(::intervalLabel),
         )
+    }
+
+    @Test
+    fun `quiet hours start off, overnight 22 to 7`() = runTest {
+        val state = buildViewModel().state.value
+
+        assertFalse(state.quietHoursEnabled)
+        assertEquals(QuietHours.DEFAULT_START_MINUTE, state.quietHoursStartMinute)
+        assertEquals(QuietHours.DEFAULT_END_MINUTE, state.quietHoursEndMinute)
+    }
+
+    @Test
+    fun `turning quiet hours on and choosing times persists them`() = runTest {
+        val viewModel = buildViewModel()
+
+        viewModel.onQuietHoursEnabledChanged(true)
+        viewModel.onQuietHoursStartChanged(23 * 60 + 30)
+        viewModel.onQuietHoursEndChanged(6 * 60 + 15)
+
+        assertEquals(QuietHours(enabled = true, startMinute = 1410, endMinute = 375), storage.stored.quietHours)
+        val state = viewModel.state.value
+        assertTrue(state.quietHoursEnabled)
+        assertEquals(1410, state.quietHoursStartMinute)
+        assertEquals(375, state.quietHoursEndMinute)
+    }
+
+    @Test
+    fun `an out-of-range quiet time is clamped before it is stored`() = runTest {
+        val viewModel = buildViewModel()
+
+        viewModel.onQuietHoursStartChanged(2000)
+        viewModel.onQuietHoursEndChanged(-10)
+
+        assertEquals(1439, storage.stored.quietHours.startMinute)
+        assertEquals(0, storage.stored.quietHours.endMinute)
+    }
+
+    @Test
+    fun `a single failed check is not shown as a sign-in problem`() = runTest {
+        newMailState.recordAuthFailure()
+
+        assertFalse(buildViewModel().state.value.signInProblem)
+    }
+
+    @Test
+    fun `repeated authentication failures surface a quiet sign-in notice that clears on success`() = runTest {
+        newMailState.recordAuthFailure()
+        newMailState.recordAuthFailure()
+        val viewModel = buildViewModel()
+        assertTrue(viewModel.state.value.signInProblem)
+
+        newMailState.resetAuthFailures()
+        viewModel.onScreenShown()
+
+        assertFalse(viewModel.state.value.signInProblem)
     }
 }

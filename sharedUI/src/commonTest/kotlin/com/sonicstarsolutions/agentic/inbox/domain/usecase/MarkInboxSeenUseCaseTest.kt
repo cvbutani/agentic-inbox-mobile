@@ -71,4 +71,24 @@ class MarkInboxSeenUseCaseTest {
 
         assertEquals(millis("2026-12-04T10:00:00Z"), state.watermark("a"))
     }
+
+    @Test
+    fun `seeing the inbox leaves unread counts alone since messages are still unread`() = runTest {
+        state.setUnreadCount("a", 3)
+        state.setUnreadCount("b", 2)
+
+        markSeen("a", listOf(mail("1", "2026-12-04T10:00:00Z")))
+
+        assertEquals(3, state.unreadCounts()["a"])
+        assertEquals(2, state.unreadCounts()["b"])
+    }
+
+    @Test
+    fun `seeing an empty inbox leaves its unread count alone`() = runTest {
+        state.setUnreadCount("a", 3)
+
+        markSeen("a", emptyList())
+
+        assertEquals(3, state.unreadCounts()["a"])
+    }
 }

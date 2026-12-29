@@ -4,8 +4,10 @@ import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateReposito
 import com.sonicstarsolutions.agentic.inbox.domain.model.Credentials
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeAppBadge
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeCredentialsRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
+import com.sonicstarsolutions.agentic.inbox.testutil.FakeFolderRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNewMailNotifier
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeNotificationSettingsRepository
@@ -19,17 +21,21 @@ class RunBackgroundMailCheckUseCaseTest {
 
     private val credentials = FakeCredentialsRepository()
     private val emails = FakeEmailRepository()
+    private val settings = FakeNotificationSettingsRepository(NotificationSettings(enabled = true))
+    private val state = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage())
     private val run = RunBackgroundMailCheckUseCase(
         loadCredentials = LoadCredentialsUseCase(credentials),
         observeCredentials = ObserveCredentialsUseCase(credentials),
         checker = NewMailChecker(
-            settings = FakeNotificationSettingsRepository(NotificationSettings(enabled = true)),
+            settings = settings,
             mailboxes = FakeMailboxRepository(
                 result = Result.success(listOf(Mailbox(id = "a", email = "a@example.dev", name = "a"))),
             ),
             emails = emails,
-            state = NewMailStateRepositoryImpl(InMemoryNewMailStateStorage()),
+            folders = FakeFolderRepository(),
+            state = state,
             notifier = FakeNewMailNotifier(),
+            refreshBadge = RefreshAppBadgeUseCase(settings, state, FakeAppBadge()),
         ),
     )
 
