@@ -117,7 +117,7 @@ class ComposeAttachmentsTest {
         viewModel.addAttachment("three.bin", "application/octet-stream", ByteArray(chunk))
 
         assertEquals(2, viewModel.state.value.attachments.size, "the third chunk crosses the 25 MB total")
-        assertNotNull(viewModel.state.value.errorMessage)
+        assertEquals("Attachments can't exceed 25 MB in total", viewModel.state.value.errorMessage)
     }
 
     @Test

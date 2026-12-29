@@ -341,7 +341,8 @@ class ComposeViewModel(
         // Same overflow-safe Long cap check as the schedule path; keep its per-file vs total message.
         val sizesWithNew = _state.value.attachments.map { it.bytes.size.toLong() } + bytes.size.toLong()
         scheduledAttachmentError(sizesWithNew)?.let { message ->
-            _state.update { it.copy(errorMessage = message) }
+            // Keep the generic wording for immediate sends; only scheduling says "Scheduled".
+            _state.update { it.copy(errorMessage = message.replace("Scheduled attachments", "Attachments")) }
             return
         }
         edit {
