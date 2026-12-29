@@ -35,6 +35,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -379,5 +380,36 @@ class ComposeDraftTest {
 
         assertTrue(drafts.deleteCalls.isEmpty())
         assertEquals("offline", viewModel.state.value.errorMessage)
+    }
+
+    @Test
+    fun `a stale save finishing after the draft was cleared never retargets the composer`() = runTest {
+        val drafts = FakeDraftRepository()
+        val gate = CompletableDeferred<Unit>()
+        drafts.saveGate = gate
+        var next = 0
+        val viewModel = buildViewModel(
+            draftRepository = drafts,
+            newDraftId = { "draft-${++next}" },
+        )
+        viewModel.onBodyChanged("first draft")
+        viewModel.saveDraftNow()
+        assertEquals(1, drafts.saveCalls.size, "precondition: the first save is blocked in Room")
+
+        viewModel.onBodyChanged("")
+        viewModel.saveDraftNow()
+        assertNull(viewModel.state.value.draftId, "clearing every field drops the draft")
+        assertNull(drafts.get("draft-1"))
+
+        viewModel.onToChanged("bob@example.dev")
+        viewModel.onBodyChanged("new draft")
+        assertEquals("draft-2", viewModel.state.value.draftId)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals("draft-2", viewModel.state.value.draftId, "the stale save must not retarget the composer")
+        assertNull(drafts.get("draft-1"), "the stale save must not resurrect the cleared draft")
+        assertEquals("new draft", drafts.get("draft-2")?.body)
     }
 }

@@ -579,8 +579,14 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         }
         lastDraftTimestamp = timestamp
         // Local save and network push share the sync mutex with delete. The save is dropped if
-        // discard/send cleanup ran while it was waiting for its turn.
-        val shouldSave = { !draftAbandoned && !_state.value.discarded && !_state.value.sent }
+        // discard/send cleanup ran, or if the composer moved on to a newer draft id, while it was
+        // waiting for its turn.
+        val shouldSave = {
+            !draftAbandoned &&
+                _state.value.draftId == id &&
+                !_state.value.discarded &&
+                !_state.value.sent
+        }
         val sync = syncDraft
         if (sync != null) {
             val result = sync.saveAndSync(draft, shouldSave)
@@ -588,9 +594,15 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
                 if (result.isSuccess) serverDraftExists = true
                 _state.update { it.copy(draftId = id) }
             }
-        } else {
+        } else if (shouldSave()) {
             saveDraftUseCase(draft)
-            _state.update { it.copy(draftId = id) }
+            if (shouldSave()) {
+                _state.update { it.copy(draftId = id) }
+            } else {
+                // The draft was cleared/replaced while the write was in flight; don't leave a
+                // resurrected stale row behind.
+                deleteDraftUseCase.deleteLocalOnly(id)
+            }
         }
     }
 
