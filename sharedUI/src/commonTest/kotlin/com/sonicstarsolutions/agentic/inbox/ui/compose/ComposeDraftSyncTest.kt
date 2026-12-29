@@ -284,6 +284,45 @@ class ComposeDraftSyncTest {
     }
 
     @Test
+    fun `refreshing a synced draft whose id became a sent message keeps the local copy as a conflict`() = runTest {
+        val stale = Draft(
+            id = "d1",
+            mailboxId = "mb1",
+            to = "bob@example.dev",
+            subject = "Draft",
+            body = "local draft body",
+            mode = "EDIT_DRAFT",
+            originalEmailId = "orig1",
+            threadId = "t1",
+            updatedAt = 50L,
+            serverSynced = true,
+            pendingSync = false,
+        )
+        val drafts = FakeDraftRepository(initial = listOf(stale))
+        val remote = FakeDraftSyncRepository()
+        val viewModel = buildViewModel(
+            mode = ComposeMode.EDIT_DRAFT,
+            emailId = "d1",
+            threadId = "t1",
+            draftId = "d1",
+            drafts = drafts,
+            remote = remote,
+            threadRepository = FakeThreadRepository(
+                result = Result.success(
+                    listOf(draftMessage(id = "d1", inReplyTo = "orig1", body = "sent message body").copy(folderId = SystemFolders.SENT)),
+                ),
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals("local draft body", viewModel.state.value.body)
+        val stored = drafts.get("d1")!!
+        assertTrue(stored.syncConflict)
+        assertFalse(stored.pendingSync)
+        assertEquals("local draft body", stored.body)
+    }
+
+    @Test
     fun `an offline autosave stays queued and a later edit syncs it`() = runTest {
         val drafts = FakeDraftRepository()
         val remote = FakeDraftSyncRepository().apply {

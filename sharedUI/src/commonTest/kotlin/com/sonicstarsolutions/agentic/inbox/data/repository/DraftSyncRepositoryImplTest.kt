@@ -272,15 +272,54 @@ class DraftSyncRepositoryImplTest {
     }
 
     @Test
-    fun `deleting a draft deletes its email row`() = runTest {
-        val engine = MockEngine { respond("", HttpStatusCode.NoContent) }
+    fun `deleting a draft checks it is still a draft then deletes its email row`() = runTest {
+        val engine = MockEngine { request ->
+            when (request.method) {
+                HttpMethod.Get -> respond(
+                    """{"id":"d1","subject":"Hello","sender":"me@example.dev","recipient":"bob@example.dev","date":"2026-12-01T00:00:00Z","folder_id":"draft"}""",
+                    HttpStatusCode.OK,
+                    json,
+                )
+                else -> respond("", HttpStatusCode.NoContent)
+            }
+        }
 
         val result = repository(engine).delete("mb1", "d1")
 
         assertTrue(result.isSuccess)
-        val request = engine.requestHistory.single()
-        assertEquals(HttpMethod.Delete, request.method)
-        assertEquals("/api/v1/mailboxes/mb1/emails/d1", request.url.encodedPath)
+        assertEquals(listOf(HttpMethod.Get, HttpMethod.Delete), engine.requestHistory.map { it.method })
+        assertEquals("/api/v1/mailboxes/mb1/emails/d1", engine.requestHistory.last().url.encodedPath)
+    }
+
+    @Test
+    fun `deleting a draft that was sent elsewhere never deletes the sent message`() = runTest {
+        val engine = MockEngine { request ->
+            when (request.method) {
+                HttpMethod.Get -> respond(
+                    """{"id":"d1","subject":"Hello","sender":"me@example.dev","recipient":"bob@example.dev","date":"2026-12-01T00:00:00Z","folder_id":"sent"}""",
+                    HttpStatusCode.OK,
+                    json,
+                )
+                else -> respond("", HttpStatusCode.NoContent)
+            }
+        }
+
+        val result = repository(engine).delete("mb1", "d1")
+
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(HttpMethod.Get), engine.requestHistory.map { it.method })
+    }
+
+    @Test
+    fun `deleting a draft already gone from the server succeeds without DELETE`() = runTest {
+        val engine = MockEngine {
+            respond("""{"error":"Email not found"}""", HttpStatusCode.NotFound, json)
+        }
+
+        val result = repository(engine).delete("mb1", "d1")
+
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(HttpMethod.Get), engine.requestHistory.map { it.method })
     }
 
     @Test

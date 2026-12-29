@@ -10,6 +10,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
 import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxKind
 import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.ScheduleKind
+import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.domain.model.displayName
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteEmailUseCase
@@ -251,6 +252,13 @@ class ComposeViewModel(
         val remote = getThread(draft.mailboxId.ifBlank { currentMailboxId }, draft.id, null).getOrNull()
             ?.firstOrNull { it.id == draft.id }
             ?: return draft
+        if (remote.folderId != SystemFolders.DRAFT) {
+            // The id now belongs to a sent/moved message, not a draft. Keep the local copy and
+            // mark it conflicted instead of overwriting it with that other message's content.
+            val conflicted = draft.copy(pendingSync = false, syncConflict = true)
+            saveDraftUseCase(conflicted)
+            return conflicted
+        }
         val refreshed = draft.copy(
             to = remote.recipient,
             cc = remote.cc.orEmpty(),

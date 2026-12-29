@@ -37,8 +37,21 @@ class DraftSyncRepositoryImpl(
         return updated.map {}
     }
 
-    override suspend fun delete(mailboxId: String, draftId: String): Result<Unit> =
-        safeApiCall { api.deleteEmail(mailboxId, draftId) }
+    override suspend fun delete(mailboxId: String, draftId: String): Result<Unit> {
+        // Verify the id still refers to a draft before using the general email DELETE: if the
+        // draft was sent from the web it now belongs to a sent message we must not remove.
+        val current = safeApiCall { api.getEmail(mailboxId, draftId) }
+        val email = current.getOrNull()
+        if (email == null) {
+            return if (current.exceptionOrNull()?.isNotFound() == true) {
+                Result.success(Unit)
+            } else {
+                current.map {}
+            }
+        }
+        if (email.folderId != DRAFT_FOLDER) return Result.success(Unit)
+        return safeApiCall { api.deleteEmail(mailboxId, draftId) }
+    }
 }
 
 /**
@@ -52,6 +65,9 @@ private fun Draft.attachmentSyncError(): Result<Unit>? =
     } else {
         null
     }
+
+/** Server folder id for drafts; only rows still in this folder may be deleted as draft cleanup. */
+private const val DRAFT_FOLDER = "draft"
 
 /** 404 is mapped to [ApiException] only when the server sends its JSON error body; a bare 404
  * stays a Ktor [ResponseException]. Treat both as "the server draft no longer exists". */
