@@ -1,5 +1,7 @@
 package com.sonicstarsolutions.agentic.inbox.ui.compose
 
+import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeAttachment
+import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteDraftUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteEmailUseCase
@@ -115,7 +117,7 @@ class ComposeAttachmentsTest {
         viewModel.addAttachment("three.bin", "application/octet-stream", ByteArray(chunk))
 
         assertEquals(2, viewModel.state.value.attachments.size, "the third chunk crosses the 25 MB total")
-        assertNotNull(viewModel.state.value.errorMessage)
+        assertEquals("Attachments can't exceed 25 MB in total", viewModel.state.value.errorMessage)
     }
 
     @Test
@@ -183,5 +185,79 @@ class ComposeAttachmentsTest {
         advanceUntilIdle()
 
         assertTrue(drafts.get(draftId)?.attachments.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `adding to a draft with a legacy oversized attachment reports the per-file message`() = runTest {
+        val drafts = FakeDraftRepository(
+            initial = listOf(
+                Draft(
+                    id = "d1",
+                    mailboxId = "mb1",
+                    to = "bob@example.dev",
+                    mode = ComposeMode.NEW.name,
+                    updatedAt = 1L,
+                    attachments = listOf(
+                        ComposeAttachment(
+                            "huge.bin",
+                            "application/octet-stream",
+                            ByteArray(ComposeViewModel.MAX_ATTACHMENT_BYTES + 1),
+                        ),
+                    ),
+                    attachmentsPersisted = true,
+                ),
+            ),
+        )
+        val viewModel = buildViewModel(draftRepository = drafts, draftId = "d1")
+        advanceUntilIdle()
+
+        viewModel.addAttachment("small.txt", "text/plain", byteArrayOf(1))
+
+        assertEquals("Each attachment must be 15 MB or smaller.", viewModel.state.value.errorMessage)
+        assertEquals(1, viewModel.state.value.attachments.size)
+    }
+
+    @Test
+    fun `the scheduled attachment total guard is overflow-safe across many files`() {
+        val fifteenMb = 15L * 1024 * 1024
+        assertEquals(
+            "Scheduled attachments can't exceed 25 MB in total",
+            scheduledAttachmentError(List(200) { fifteenMb }),
+        )
+        assertNull(scheduledAttachmentError(listOf(1024L, 2048L)))
+    }
+
+    @Test
+    fun `scheduling refuses a saved draft whose attachments exceed the total cap`() = runTest {
+        val chunk = ByteArray(13 * 1024 * 1024)
+        val oversized = listOf(
+            ComposeAttachment("one.bin", "application/octet-stream", chunk),
+            ComposeAttachment("two.bin", "application/octet-stream", chunk),
+        )
+        val drafts = FakeDraftRepository(
+            initial = listOf(
+                Draft(
+                    id = "d1",
+                    mailboxId = "mb1",
+                    to = "bob@example.dev",
+                    body = "Body",
+                    mode = ComposeMode.NEW.name,
+                    updatedAt = 1L,
+                    attachments = oversized,
+                    attachmentsPersisted = true,
+                ),
+            ),
+        )
+        val schedule = FakeScheduleRepository()
+        val viewModel = buildViewModel(draftRepository = drafts, scheduleRepository = schedule, draftId = "d1")
+        advanceUntilIdle()
+
+        viewModel.scheduleSend(
+            kotlin.time.Instant.parse("2026-11-19T08:00:00Z"),
+            kotlin.time.Instant.parse("2026-11-18T09:00:00Z"),
+        )
+
+        assertTrue(schedule.scheduleCalls.isEmpty())
+        assertEquals("Scheduled attachments can't exceed 25 MB in total", viewModel.state.value.errorMessage)
     }
 }

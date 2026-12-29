@@ -345,9 +345,11 @@ class ComposeViewModel(
             _state.update { it.copy(errorMessage = "\"$filename\" is larger than 15 MB") }
             return
         }
-        val currentTotal = _state.value.attachments.sumOf { it.bytes.size }
-        if (currentTotal + bytes.size > MAX_TOTAL_ATTACHMENT_BYTES) {
-            _state.update { it.copy(errorMessage = "Attachments can't exceed 25 MB in total") }
+        // Same overflow-safe Long cap check as the schedule path; keep its per-file vs total message.
+        val sizesWithNew = _state.value.attachments.map { it.bytes.size.toLong() } + bytes.size.toLong()
+        scheduledAttachmentError(sizesWithNew)?.let { message ->
+            // Keep the generic wording for immediate sends; only scheduling says "Scheduled".
+            _state.update { it.copy(errorMessage = message.replace("Scheduled attachments", "Attachments")) }
             return
         }
         edit {
@@ -542,13 +544,16 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
     /**
      * Queues the message to go out at [sendAt] instead of now. The server holds it and sends it
      * even if this device is off, so on success the composer closes exactly as it does after a
-     * send. Attachments aren't supported by scheduled sends yet, so they are refused up front.
+     * send. Attachments take the same send path as an immediate send and the server keeps their
+     * bytes until the scheduled time.
      */
     fun scheduleSend(sendAt: Instant, now: Instant = Clock.System.now()) {
         val toList = recipientsOrError() ?: return
         if (_state.value.sending || stillFetchingFiles()) return
-        if (_state.value.attachments.isNotEmpty()) {
-            _state.update { it.copy(errorMessage = "Scheduled messages can't have attachments yet. Remove them, or send now.") }
+        // The composer refuses oversized files on add, but a draft saved before that cap (or
+        // built with a different one) must still fail before the request leaves the device.
+        scheduledAttachmentError(_state.value.attachments.map { it.bytes.size.toLong() })?.let { message ->
+            _state.update { it.copy(errorMessage = message) }
             return
         }
         SendLater.problemWith(sendAt, now)?.let { problem ->
@@ -629,3 +634,21 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
 
 /** The recipient fields that offer contact suggestions. */
 enum class ComposeField { TO, CC, BCC }
+
+/**
+ * Validation before scheduling attachments. Uses Long sizes and a subtraction comparison so a
+ * large list of files cannot overflow the total-size check and slip past the cap.
+ */
+internal fun scheduledAttachmentError(attachmentSizes: List<Long>): String? {
+    if (attachmentSizes.any { it > ComposeViewModel.MAX_ATTACHMENT_BYTES.toLong() }) {
+        return "Each attachment must be 15 MB or smaller."
+    }
+    val cap = ComposeViewModel.MAX_TOTAL_ATTACHMENT_BYTES.toLong()
+    var total = 0L
+    for (size in attachmentSizes) {
+        // Check against the remaining room instead of summing first, which is overflow-safe.
+        if (size > cap - total) return "Scheduled attachments can't exceed 25 MB in total"
+        total += size
+    }
+    return null
+}

@@ -3,6 +3,7 @@ package com.sonicstarsolutions.agentic.inbox.data.repository
 import com.sonicstarsolutions.agentic.inbox.data.network.AgenticInboxApi
 import com.sonicstarsolutions.agentic.inbox.data.network.ApiException
 import com.sonicstarsolutions.agentic.inbox.data.network.createAgenticInboxApi
+import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeAttachment
 import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
 import com.sonicstarsolutions.agentic.inbox.domain.model.ScheduleKind
 import com.sonicstarsolutions.agentic.inbox.domain.model.ScheduledEmail
@@ -85,6 +86,24 @@ class ScheduleRepositoryImplTest {
     }
 
     @Test
+    fun `scheduling with attachments base64-encodes them in the email payload`() = runTest {
+        val engine = MockEngine { respond("""{"id":"s1","status":"scheduled","send_at":"2026-11-19T08:00:00.000Z"}""", HttpStatusCode.Created, json) }
+        val request = request().copy(
+            attachments = listOf(ComposeAttachment("notes.txt", "text/plain", "hello".encodeToByteArray())),
+        )
+
+        val result = ScheduleRepositoryImpl(apiFor(engine)).schedule("mb1", request, ScheduleKind.COMPOSE, null, sendAt)
+
+        assertTrue(result.isSuccess)
+        val email = bodyJson(engine)["email"]!!.jsonObject
+        val attachment = email["attachments"]!!.jsonArray.single().jsonObject
+        assertEquals("notes.txt", attachment["filename"]!!.jsonPrimitive.content)
+        assertEquals("text/plain", attachment["type"]!!.jsonPrimitive.content)
+        assertEquals("attachment", attachment["disposition"]!!.jsonPrimitive.content)
+        assertEquals("aGVsbG8=", attachment["content"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun `scheduling a reply names the message being replied to`() = runTest {
         val engine = MockEngine { respond("""{"id":"s1","status":"scheduled","send_at":"2026-11-19T08:00:00.000Z"}""", HttpStatusCode.Created, json) }
 
@@ -111,10 +130,10 @@ class ScheduleRepositoryImplTest {
         val engine = MockEngine {
             respond(
                 """{"scheduled":[
-                    {"id":"a","kind":"compose","send_at":"2026-11-19T08:00:00.000Z","status":"pending","error":null,"to":"alice@example.dev","subject":"Hi"},
+                    {"id":"a","kind":"compose","send_at":"2026-11-19T08:00:00.000Z","status":"pending","error":null,"to":"alice@example.dev","subject":"Hi","attachment_count":2,"attachment_size":2048},
                     {"id":"b","kind":"reply","send_at":"2026-11-20T08:00:00.000Z","status":"failed","error":"Rate limit exceeded","to":"bob@example.dev, cy@example.dev","subject":"Re: Plans"},
                     {"id":"c","kind":"compose","send_at":"2026-11-21T08:00:00.000Z","status":"sending","error":null,"to":"d@example.dev","subject":""},
-                    {"id":"d","kind":"compose","send_at":"2026-11-22T08:00:00.000Z","status":"something-new","to":"e@example.dev","subject":"S"}
+                    {"id":"d","kind":"compose","send_at":"2026-11-22T08:00:00.000Z","status":"something-new","to":"e@example.dev","subject":"S","attachment_count":null,"attachment_size":null}
                 ]}""",
                 HttpStatusCode.OK,
                 json,
@@ -128,7 +147,7 @@ class ScheduleRepositoryImplTest {
         assertEquals("/api/v1/mailboxes/mb1/scheduled", request.url.encodedPath)
         assertEquals(
             listOf(
-                ScheduledEmail("a", ScheduleKind.COMPOSE, "2026-11-19T08:00:00.000Z", ScheduledStatus.PENDING, null, "alice@example.dev", "Hi"),
+                ScheduledEmail("a", ScheduleKind.COMPOSE, "2026-11-19T08:00:00.000Z", ScheduledStatus.PENDING, null, "alice@example.dev", "Hi", attachmentCount = 2, attachmentSizeBytes = 2048),
                 ScheduledEmail("b", ScheduleKind.REPLY, "2026-11-20T08:00:00.000Z", ScheduledStatus.FAILED, "Rate limit exceeded", "bob@example.dev, cy@example.dev", "Re: Plans"),
                 ScheduledEmail("c", ScheduleKind.COMPOSE, "2026-11-21T08:00:00.000Z", ScheduledStatus.SENDING, null, "d@example.dev", ""),
                 // A status this app doesn't know yet is shown as waiting rather than dropped.

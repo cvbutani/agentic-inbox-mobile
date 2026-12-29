@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.sonicstarsolutions.agentic.inbox.util.ScheduleTimeFormatter
 import com.sonicstarsolutions.agentic.inbox.util.SendLater
+import com.sonicstarsolutions.agentic.inbox.util.formatAttachmentSummary
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -42,12 +43,15 @@ private enum class Step { PRESETS, DATE, TIME }
 fun SendLaterDialog(
     onDismiss: () -> Unit,
     onPick: (Instant) -> Unit,
+    attachmentCount: Int = 0,
+    attachmentTotalBytes: Long = 0,
     now: Instant = Clock.System.now(),
     zone: TimeZone = TimeZone.currentSystemDefault(),
 ) {
     var step by remember { mutableStateOf(Step.PRESETS) }
     var pickedDay by remember { mutableStateOf<Long?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
+    val attachmentSummary = formatAttachmentSummary(attachmentCount, attachmentTotalBytes)
 
     fun choose(at: Instant) {
         val issue = SendLater.problemWith(at, now)
@@ -60,6 +64,14 @@ fun SendLaterDialog(
             title = { Text("Send later") },
             text = {
                 Column {
+                    attachmentSummary?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
                     SendLater.presets(now, zone).forEach { option ->
                         PresetRow(
                             label = option.label,
@@ -98,6 +110,14 @@ fun SendLaterDialog(
                 title = { Text("Time") },
                 text = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        attachmentSummary?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                        }
                         TimePicker(state = state)
                         problem?.let {
                             Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

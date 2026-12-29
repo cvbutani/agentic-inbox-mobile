@@ -51,6 +51,7 @@ import com.sonicstarsolutions.agentic.inbox.ui.components.Postmark
 import com.sonicstarsolutions.agentic.inbox.ui.components.StatusPane
 import com.sonicstarsolutions.agentic.inbox.util.EmailDayGrouper
 import com.sonicstarsolutions.agentic.inbox.util.ScheduleTimeFormatter
+import com.sonicstarsolutions.agentic.inbox.util.formatAttachmentSummary
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.koin.compose.viewmodel.koinViewModel
@@ -163,6 +164,15 @@ private fun ScheduledRow(item: ScheduledEmail, onCancel: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            formatAttachmentSummary(item.attachmentCount, item.attachmentSizeBytes)?.let { summary ->
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             StatusChip(item)
             if (failed && !item.error.isNullOrBlank()) {
                 Text(

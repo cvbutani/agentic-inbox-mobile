@@ -15,4 +15,7 @@ data class ScheduledEmail(
     val error: String?,
     val to: String,
     val subject: String,
+    /** Files that will be sent with it; null when the server didn't report the metadata. */
+    val attachmentCount: Int? = null,
+    val attachmentSizeBytes: Long? = null,
 )
