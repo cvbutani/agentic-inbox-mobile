@@ -507,8 +507,8 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
             attachmentsPersisted = true,
         )
         if (draft.isEmpty) {
-            // Everything's been cleared out — drop the draft rather than keep an empty row.
-            current.draftId?.let { deleteDraftUseCase(it) }
+            // Everything's been cleared out - drop the draft rather than keep an empty row.
+            current.draftId?.let { deleteDraftSafely(it) }
             _state.update { it.copy(draftId = null) }
             return
         }
@@ -523,7 +523,7 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         _state.update { it.copy(discarded = true) }
         // Also external: discarding navigates away, taking viewModelScope with it.
         externalScope.launch {
-            id?.let { deleteDraftUseCase(it) }
+            id?.let { deleteDraftSafely(it) }
         }
     }
 
@@ -570,7 +570,7 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
                     ),
                 )
                 // The message now lives in the Outbox; its composer draft has served its purpose.
-                _state.value.draftId?.let { deleteDraftUseCase(it) }
+                _state.value.draftId?.let { deleteDraftSafely(it) }
                 if (domain != null && currentMailboxId.isNotBlank()) lastSenderStore.remember(domain, currentMailboxId)
                 _state.update { it.copy(sending = false, sent = true, queued = true, draftId = null) }
                 return@launch
@@ -634,6 +634,15 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         _state.update { it.copy(sending = true, errorMessage = null) }
     }
 
+    /** Deletes a draft's Room row, logging any failure instead of crashing the composer. */
+    private suspend fun deleteDraftSafely(id: String) {
+        try {
+            deleteDraftUseCase(id)
+        } catch (e: Exception) {
+            println("[Compose] draft cleanup failed: ${e.message ?: e::class.simpleName}")
+        }
+    }
+
     private fun buildRequest(toList: List<String>): ComposeEmailRequest {
         val source = _state.value.body
         return ComposeEmailRequest(
@@ -654,7 +663,7 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
             .onSuccess {
                 // The message is out (or queued); its draft has served its purpose. A send that
                 // failed keeps the draft, so nothing the user wrote is lost.
-                _state.value.draftId?.let { deleteDraftUseCase(it) }
+                _state.value.draftId?.let { deleteDraftSafely(it) }
                 // EDIT_DRAFT's draft is a real row on the server (emailId is its id), separate
                 // from the local-only one above — best-effort, same reasoning as
                 // SendDraftEmailUseCase: the send already succeeded, so a cleanup failure here

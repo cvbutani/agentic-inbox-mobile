@@ -332,6 +332,36 @@ class InboxViewModelTest {
     }
 
     @Test
+    fun `refreshing the Outbox when send fails shows the error instead of crashing`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
+        val repository = FakeEmailRepository(sendResult = Result.failure(IOException("offline")))
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+        val outboxFolder = viewModel.state.value.displayFolders.first { it.id == SystemFolders.OUTBOX }
+        viewModel.selectFolder(outboxFolder)
+        advanceUntilIdle()
+
+        viewModel.onRefresh()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.refreshing)
+        assertNull(viewModel.state.value.errorMessage)
+    }
+
+    @Test
+    fun `retryOutbox failure shows the error message`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
+        val repository = FakeEmailRepository(sendResult = Result.failure(IOException("offline")))
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        viewModel.retryOutbox(viewModel.state.value.outbox.single())
+        advanceUntilIdle()
+
+        assertEquals("offline", viewModel.state.value.errorMessage)
+    }
+
+    @Test
     fun `retrying a queued message sends it once and empties the outbox`() = runTest {
         val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
         val repository = FakeEmailRepository()

@@ -34,8 +34,9 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetEmailsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetFoldersUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.MarkInboxSeenUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.MoveEmailUseCase
-import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveLiveUpdatesUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveDraftsUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveLiveUpdatesUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.OutboxRetryPendingException
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RenameFolderUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SetEmailStarredUseCase
 import kotlinx.coroutines.FlowPreview
@@ -256,7 +257,15 @@ class InboxViewModel(
     /** Attempts one queued message immediately (the Retry button in the Outbox). */
     fun retryOutbox(message: OutboxMessage) {
         val process = processOutbox ?: return
-        viewModelScope.launch { process.send(message) }
+        viewModelScope.launch {
+            val result = process.send(message)
+            if (result.isFailure) {
+                val failure = result.exceptionOrNull()
+                if (failure !is OutboxRetryPendingException) {
+                    _state.update { it.copy(errorMessage = failure?.message ?: failure?.let { it::class.simpleName } ?: "Retry failed") }
+                }
+            }
+        }
     }
 
     /** Deletes a queued send without ever attempting it. */
@@ -328,7 +337,15 @@ class InboxViewModel(
         }
         // A reload would otherwise bring a swiped-away row straight back from the server.
         commitPendingDelete()
-        processOutbox?.let { process -> viewModelScope.launch { process.processAll() } }
+        processOutbox?.let { process ->
+            viewModelScope.launch {
+                try {
+                    process.processAll()
+                } catch (e: Exception) {
+                    _state.update { it.copy(errorMessage = e.message ?: e::class.simpleName.toString()) }
+                }
+            }
+        }
         _state.update { it.copy(refreshing = true, errorMessage = null) }
         // The drawer's counts are as stale as the list is, so a refresh reloads both.
         loadFolders()
