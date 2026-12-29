@@ -1,8 +1,20 @@
 package com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_alias_error_duplicate
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_alias_error_invalid
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_alias_error_max
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_alias_error_own
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_domain_saved
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_error_domain_save
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_error_load
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_error_save
+import agentic_inbox.sharedui.generated.resources.mailbox_settings_saved
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sonicstarsolutions.agentic.inbox.domain.model.DEFAULT_RETENTION_DAYS
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
+import com.sonicstarsolutions.agentic.inbox.ui.toUiMessageOr
 import com.sonicstarsolutions.agentic.inbox.domain.model.MailboxSettings
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetDomainSettingsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetMailboxSettingsUseCase
@@ -16,17 +28,17 @@ import kotlinx.coroutines.launch
 
 data class MailboxSettingsUiState(
     val loading: Boolean = true,
-    /** Set when the initial load failed — replaces the whole screen with an error + Retry. */
-    val loadError: String? = null,
+    /** Set when the initial load failed - replaces the whole screen with an error + Retry. */
+    val loadError: UiMessage? = null,
     /** What the fields currently show. */
     val form: MailboxSettings = MailboxSettings(),
     /** What the server last had; [dirty] compares the form against it. */
     val saved: MailboxSettings = MailboxSettings(),
     /** Why the last alias entered was refused; cleared by the next accepted alias. */
-    val aliasError: String? = null,
+    val aliasError: UiMessage? = null,
     val saving: Boolean = false,
-    /** One glanceable snackbar line — a save result, success or failure. */
-    val message: String? = null,
+    /** One glanceable snackbar line - a save result, success or failure. */
+    val message: UiMessage? = null,
     /** The mailbox's domain, blank when the id has none (nothing to inherit from then). */
     val domain: String = "",
     /** The domain's default retention in days, once known; null until loaded or when it couldn't be. */
@@ -70,7 +82,7 @@ class MailboxSettingsViewModel(
                     _state.update { it.copy(loading = false, form = settings, saved = settings) }
                 }
                 .onFailure { t ->
-                    _state.update { it.copy(loading = false, loadError = t.message ?: "Couldn't load settings") }
+                    _state.update { it.copy(loading = false, loadError = t.toUiMessageOr(Res.string.mailbox_settings_error_load)) }
                 }
         }
     }
@@ -97,11 +109,15 @@ class MailboxSettingsViewModel(
             updateDomainSettings(domain, days)
                 .onSuccess { stored ->
                     _state.update {
-                        it.copy(savingDomain = false, domainRetentionDays = stored.retentionDays, message = "Default for $domain saved")
+                        it.copy(
+                            savingDomain = false,
+                            domainRetentionDays = stored.retentionDays,
+                            message = UiMessage.Resource(Res.string.mailbox_settings_domain_saved, listOf(domain)),
+                        )
                     }
                 }
                 .onFailure { t ->
-                    _state.update { it.copy(savingDomain = false, message = t.message ?: "Couldn't save the domain default") }
+                    _state.update { it.copy(savingDomain = false, message = t.toUiMessageOr(Res.string.mailbox_settings_error_domain_save)) }
                 }
         }
     }
@@ -118,10 +134,10 @@ class MailboxSettingsViewModel(
         val alias = raw.trim().lowercase()
         val current = _state.value.form.aliases
         val problem = when {
-            !looksLikeEmail(alias) -> "“${raw.trim()}” isn't a valid email address."
-            alias == mailboxId.lowercase() -> "An alias can't be the mailbox's own address."
-            alias in current -> "$alias is already an alias."
-            current.size >= MAX_ALIASES -> "A mailbox can have at most $MAX_ALIASES aliases."
+            !looksLikeEmail(alias) -> UiMessage.Resource(Res.string.mailbox_settings_alias_error_invalid, listOf(raw.trim()))
+            alias == mailboxId.lowercase() -> UiMessage.Resource(Res.string.mailbox_settings_alias_error_own)
+            alias in current -> UiMessage.Resource(Res.string.mailbox_settings_alias_error_duplicate, listOf(alias))
+            current.size >= MAX_ALIASES -> UiMessage.Resource(Res.string.mailbox_settings_alias_error_max, listOf(MAX_ALIASES))
             else -> null
         }
         if (problem != null) {
@@ -143,11 +159,18 @@ class MailboxSettingsViewModel(
         viewModelScope.launch {
             updateSettings(mailboxId, toSave)
                 .onSuccess { stored ->
-                    _state.update { it.copy(saving = false, form = stored, saved = stored, message = "Settings saved") }
+                    _state.update {
+                        it.copy(
+                            saving = false,
+                            form = stored,
+                            saved = stored,
+                            message = UiMessage.Resource(Res.string.mailbox_settings_saved),
+                        )
+                    }
                 }
                 .onFailure { t ->
                     // Edits stay in the form, still dirty, so the user can simply try again.
-                    _state.update { it.copy(saving = false, message = t.message ?: "Couldn't save settings") }
+                    _state.update { it.copy(saving = false, message = t.toUiMessageOr(Res.string.mailbox_settings_error_save)) }
                 }
         }
     }

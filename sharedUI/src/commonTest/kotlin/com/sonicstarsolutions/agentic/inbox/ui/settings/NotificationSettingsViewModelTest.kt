@@ -1,7 +1,11 @@
 package com.sonicstarsolutions.agentic.inbox.ui.settings
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.interval_hours
+import agentic_inbox.sharedui.generated.resources.interval_minutes
 import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.NotificationSettingsRepositoryImpl
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationSettings
 import com.sonicstarsolutions.agentic.inbox.domain.model.QuietHours
@@ -51,7 +55,7 @@ class NotificationSettingsViewModelTest {
         result = Result.success(listOf(Mailbox(id = "a", email = "a@example.dev", name = "a"))),
     )
 
-    private class FakeAppInfo(override val backgroundTimingNote: String? = null) : AppInfo {
+    private class FakeAppInfo(override val backgroundTimingNote: UiMessage? = null) : AppInfo {
         override val versionName: String = "1.0"
     }
 
@@ -183,13 +187,19 @@ class NotificationSettingsViewModelTest {
     @Test
     fun `passes on the platform's note about timing, if it has one`() = runTest {
         assertNull(buildViewModel().state.value.timingNote)
-        assertEquals("later", buildViewModel(FakeAppInfo("later")).state.value.timingNote)
+        assertEquals(UiMessage.Text("later"), buildViewModel(FakeAppInfo(UiMessage.Text("later"))).state.value.timingNote)
     }
 
     @Test
-    fun `intervals read as minutes then hours`() {
+    fun `intervals read as plural resources in minutes then hours`() {
         assertEquals(
-            listOf("15 minutes", "30 minutes", "1 hour", "2 hours", "4 hours"),
+            listOf(
+                UiMessage.Plural(Res.plurals.interval_minutes, 15, listOf(15)),
+                UiMessage.Plural(Res.plurals.interval_minutes, 30, listOf(30)),
+                UiMessage.Plural(Res.plurals.interval_hours, 1, listOf(1)),
+                UiMessage.Plural(Res.plurals.interval_hours, 2, listOf(2)),
+                UiMessage.Plural(Res.plurals.interval_hours, 4, listOf(4)),
+            ),
             listOf(15, 30, 60, 120, 240).map(::intervalLabel),
         )
     }

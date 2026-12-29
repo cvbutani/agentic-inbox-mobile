@@ -24,8 +24,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.loading
 import com.sonicstarsolutions.agentic.inbox.theme.AirmailDimens
 import com.sonicstarsolutions.agentic.inbox.theme.airmail
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
 
 private const val SLIDE_MILLIS = 500
 
@@ -49,6 +52,7 @@ fun AirmailBand(
     val reduceMotion = rememberReduceMotion()
     val phase = bandPhase(slide = active && !reduceMotion)
     val stripe = remember { Path() }
+    val loadingDescription = safeStringResource(Res.string.loading)
 
     Canvas(
         modifier = modifier
@@ -58,7 +62,7 @@ fun AirmailBand(
             .then(
                 if (active) {
                     Modifier.semantics {
-                        contentDescription = "Loading"
+                        contentDescription = loadingDescription
                         progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                     }
                 } else {

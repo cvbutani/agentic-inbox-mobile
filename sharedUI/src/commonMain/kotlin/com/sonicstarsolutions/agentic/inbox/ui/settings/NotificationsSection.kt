@@ -22,11 +22,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.action_cancel
+import agentic_inbox.sharedui.generated.resources.action_open_system_settings
+import agentic_inbox.sharedui.generated.resources.action_set
+import agentic_inbox.sharedui.generated.resources.notifications_blocked
+import agentic_inbox.sharedui.generated.resources.notifications_check_every
+import agentic_inbox.sharedui.generated.resources.notifications_new_mail
+import agentic_inbox.sharedui.generated.resources.notifications_new_mail_supporting
+import agentic_inbox.sharedui.generated.resources.notifications_quiet_from
+import agentic_inbox.sharedui.generated.resources.notifications_quiet_hours
+import agentic_inbox.sharedui.generated.resources.notifications_quiet_hours_supporting
+import agentic_inbox.sharedui.generated.resources.notifications_quiet_same_time
+import agentic_inbox.sharedui.generated.resources.notifications_quiet_until
+import agentic_inbox.sharedui.generated.resources.notifications_sign_in_problem
+import agentic_inbox.sharedui.generated.resources.notifications_title
 import com.sonicstarsolutions.agentic.inbox.domain.model.NotificationIntervals
 import com.sonicstarsolutions.agentic.inbox.domain.model.formatMinuteOfDay
+import com.sonicstarsolutions.agentic.inbox.ui.asString
+import com.sonicstarsolutions.agentic.inbox.ui.asStringOrNull
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.ChoiceRow
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.SectionLabel
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.SwitchRow
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
 
 private enum class QuietTimeField { START, END }
 
@@ -43,64 +61,69 @@ internal fun NotificationsSection(
     onQuietHoursEndChanged: (Int) -> Unit,
 ) {
     var editing by remember { mutableStateOf<QuietTimeField?>(null) }
-    SectionLabel("Notifications")
+    SectionLabel(safeStringResource(Res.string.notifications_title))
     SwitchRow(
-        label = "New mail notifications",
-        supporting = "This device checks your server in the background. Each mailbox can change this in its own settings.",
+        label = safeStringResource(Res.string.notifications_new_mail),
+        supporting = safeStringResource(Res.string.notifications_new_mail_supporting),
         checked = state.enabled,
         onCheckedChange = onEnabledChanged,
     )
     if (state.blockedBySystem) {
         Text(
-            text = "Notifications are blocked for this app.",
+            text = safeStringResource(Res.string.notifications_blocked),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
         )
-        TextButton(onClick = onOpenSystemSettings) { Text("Open system settings") }
+        TextButton(onClick = onOpenSystemSettings) { Text(safeStringResource(Res.string.action_open_system_settings)) }
+    }
+    val choices = ArrayList<Pair<Int, String>>()
+    for (minutes in NotificationIntervals.choices) {
+        choices.add(minutes to intervalLabel(minutes).asString())
     }
     if (state.signInProblem) {
         Text(
-            text = "Background checks can't sign in. Check your Access credentials.",
+            text = safeStringResource(Res.string.notifications_sign_in_problem),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
         )
     }
     ChoiceRow(
-        label = "Check every",
-        selectedText = intervalLabel(state.defaultIntervalMinutes),
-        choices = NotificationIntervals.choices.map { it to intervalLabel(it) },
+        label = safeStringResource(Res.string.notifications_check_every),
+        selectedText = intervalLabel(state.defaultIntervalMinutes).asString(),
+        choices = choices,
         enabled = state.enabled,
         onSelected = onIntervalChosen,
     )
-    state.timingNote?.let {
+    val timingNote = state.timingNote.asStringOrNull()
+    if (timingNote != null) {
         Text(
-            text = it,
+            text = timingNote,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     SwitchRow(
-        label = "Quiet hours",
-        supporting = "New mail still arrives silently and is never lost.",
+        label = safeStringResource(Res.string.notifications_quiet_hours),
+        supporting = safeStringResource(Res.string.notifications_quiet_hours_supporting),
         checked = state.quietHoursEnabled,
         enabled = state.enabled,
         onCheckedChange = onQuietHoursEnabledChanged,
     )
     TimeRow(
-        label = "Quiet from",
+        label = safeStringResource(Res.string.notifications_quiet_from),
         minuteOfDay = state.quietHoursStartMinute,
         enabled = state.enabled && state.quietHoursEnabled,
         onClick = { editing = QuietTimeField.START },
     )
     TimeRow(
-        label = "Quiet until",
+        label = safeStringResource(Res.string.notifications_quiet_until),
         minuteOfDay = state.quietHoursEndMinute,
         enabled = state.enabled && state.quietHoursEnabled,
         onClick = { editing = QuietTimeField.END },
     )
     if (state.quietHoursEnabled && state.quietHoursStartMinute == state.quietHoursEndMinute) {
         Text(
-            text = "Start and end are the same, so quiet hours are off.",
+            text = safeStringResource(Res.string.notifications_quiet_same_time),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -116,7 +139,14 @@ internal fun NotificationsSection(
         )
         AlertDialog(
             onDismissRequest = { editing = null },
-            title = { Text(if (field == QuietTimeField.START) "Quiet from" else "Quiet until") },
+            title = {
+                Text(
+                    safeStringResource(
+                        if (field == QuietTimeField.START) Res.string.notifications_quiet_from
+                        else Res.string.notifications_quiet_until,
+                    ),
+                )
+            },
             text = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                     TimePicker(state = picker)
@@ -129,9 +159,9 @@ internal fun NotificationsSection(
                         if (field == QuietTimeField.START) onQuietHoursStartChanged(minute) else onQuietHoursEndChanged(minute)
                         editing = null
                     },
-                ) { Text("Set") }
+                ) { Text(safeStringResource(Res.string.action_set)) }
             },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text(safeStringResource(Res.string.action_cancel)) } },
         )
     }
 }

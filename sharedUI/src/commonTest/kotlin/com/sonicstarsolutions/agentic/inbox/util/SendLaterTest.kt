@@ -1,5 +1,10 @@
 package com.sonicstarsolutions.agentic.inbox.util
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.send_later_problem_too_far
+import agentic_inbox.sharedui.generated.resources.send_later_problem_too_soon
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
+import com.sonicstarsolutions.agentic.inbox.ui.compose.toUiMessage
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -24,34 +29,48 @@ class SendLaterTest {
 
         assertEquals(
             listOf(
-                "Later today" to at(18, 18),
-                "Tomorrow morning" to at(19, 8),
-                "Tomorrow afternoon" to at(19, 13),
-                "Monday morning" to at(23, 8),
+                SendLater.Preset.LATER_TODAY to at(18, 18),
+                SendLater.Preset.TOMORROW_MORNING to at(19, 8),
+                SendLater.Preset.TOMORROW_AFTERNOON to at(19, 13),
+                SendLater.Preset.MONDAY_MORNING to at(23, 8),
             ),
-            options.map { it.label to it.at },
+            options.map { it.preset to it.at },
         )
     }
 
     @Test
     fun `later today is dropped once it would be less than two hours away`() {
-        val labels = SendLater.presets(now = at(18, 16, 30), zone = zone).map { it.label }
+        val presets = SendLater.presets(now = at(18, 16, 30), zone = zone).map { it.preset }
 
-        assertEquals(listOf("Tomorrow morning", "Tomorrow afternoon", "Monday morning"), labels)
+        assertEquals(
+            listOf(
+                SendLater.Preset.TOMORROW_MORNING,
+                SendLater.Preset.TOMORROW_AFTERNOON,
+                SendLater.Preset.MONDAY_MORNING,
+            ),
+            presets,
+        )
     }
 
     @Test
     fun `on Sunday tomorrow is Monday so there is no separate Monday pick`() {
         // 2026-11-22 is a Sunday.
-        val labels = SendLater.presets(now = at(22, 10), zone = zone).map { it.label }
+        val presets = SendLater.presets(now = at(22, 10), zone = zone).map { it.preset }
 
-        assertEquals(listOf("Later today", "Tomorrow morning", "Tomorrow afternoon"), labels)
+        assertEquals(
+            listOf(
+                SendLater.Preset.LATER_TODAY,
+                SendLater.Preset.TOMORROW_MORNING,
+                SendLater.Preset.TOMORROW_AFTERNOON,
+            ),
+            presets,
+        )
     }
 
     @Test
     fun `on a Monday the Monday pick is a week away`() {
         // 2026-11-23 is a Monday.
-        val monday = SendLater.presets(now = at(23, 9), zone = zone).first { it.label == "Monday morning" }
+        val monday = SendLater.presets(now = at(23, 9), zone = zone).first { it.preset == SendLater.Preset.MONDAY_MORNING }
 
         assertEquals(at(30, 8), monday.at)
     }
@@ -61,7 +80,7 @@ class SendLaterTest {
         val tokyo = TimeZone.of("Asia/Tokyo")
         val now = LocalDateTime(2026, 11, 18, 9, 0).toInstant(tokyo)
 
-        val tomorrow = SendLater.presets(now = now, zone = tokyo).first { it.label == "Tomorrow morning" }
+        val tomorrow = SendLater.presets(now = now, zone = tokyo).first { it.preset == SendLater.Preset.TOMORROW_MORNING }
 
         assertEquals(LocalDateTime(2026, 11, 19, 8, 0).toInstant(tokyo), tomorrow.at)
     }
@@ -90,9 +109,9 @@ class SendLaterTest {
     }
 
     @Test
-    fun `the messages say what to do`() {
-        assertEquals("Pick a time at least a couple of minutes from now.", SendLater.Problem.TOO_SOON.message)
-        assertEquals("Pick a time within the next 90 days.", SendLater.Problem.TOO_FAR.message)
+    fun `the problems map to localized message resources`() {
+        assertEquals(UiMessage.Resource(Res.string.send_later_problem_too_soon), SendLater.Problem.TOO_SOON.toUiMessage())
+        assertEquals(UiMessage.Resource(Res.string.send_later_problem_too_far), SendLater.Problem.TOO_FAR.toUiMessage())
     }
 
     @Test

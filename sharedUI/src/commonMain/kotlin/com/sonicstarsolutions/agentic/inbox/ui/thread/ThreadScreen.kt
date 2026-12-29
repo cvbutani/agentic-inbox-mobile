@@ -87,6 +87,38 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.action_archive
+import agentic_inbox.sharedui.generated.resources.action_back
+import agentic_inbox.sharedui.generated.resources.action_cancel
+import agentic_inbox.sharedui.generated.resources.action_close
+import agentic_inbox.sharedui.generated.resources.action_delete
+import agentic_inbox.sharedui.generated.resources.action_edit
+import agentic_inbox.sharedui.generated.resources.action_forward
+import agentic_inbox.sharedui.generated.resources.action_mark_as_read
+import agentic_inbox.sharedui.generated.resources.action_mark_as_spam
+import agentic_inbox.sharedui.generated.resources.action_mark_as_unread
+import agentic_inbox.sharedui.generated.resources.action_more_actions
+import agentic_inbox.sharedui.generated.resources.action_move_to_folder
+import agentic_inbox.sharedui.generated.resources.action_reply
+import agentic_inbox.sharedui.generated.resources.action_reply_all
+import agentic_inbox.sharedui.generated.resources.action_retry
+import agentic_inbox.sharedui.generated.resources.action_send
+import agentic_inbox.sharedui.generated.resources.action_star
+import agentic_inbox.sharedui.generated.resources.action_unstar
+import agentic_inbox.sharedui.generated.resources.delete_emails_title
+import agentic_inbox.sharedui.generated.resources.thread_address_cc
+import agentic_inbox.sharedui.generated.resources.thread_address_copied
+import agentic_inbox.sharedui.generated.resources.thread_address_reply_to
+import agentic_inbox.sharedui.generated.resources.thread_address_to
+import agentic_inbox.sharedui.generated.resources.thread_delete_email_message
+import agentic_inbox.sharedui.generated.resources.thread_draft_label
+import agentic_inbox.sharedui.generated.resources.thread_error_load_title
+import agentic_inbox.sharedui.generated.resources.thread_images_blocked
+import agentic_inbox.sharedui.generated.resources.thread_load_images
+import agentic_inbox.sharedui.generated.resources.thread_no_content
+import agentic_inbox.sharedui.generated.resources.thread_to_prefix
+import agentic_inbox.sharedui.generated.resources.you
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailAttachment
 import com.sonicstarsolutions.agentic.inbox.theme.airmail
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
@@ -95,8 +127,13 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
 import com.sonicstarsolutions.agentic.inbox.ui.components.DayHeader
 import com.sonicstarsolutions.agentic.inbox.ui.components.InitialsAvatar
 import com.sonicstarsolutions.agentic.inbox.ui.components.SkeletonEmailRow
+import com.sonicstarsolutions.agentic.inbox.ui.asString
+import com.sonicstarsolutions.agentic.inbox.ui.asStringOrNull
 import com.sonicstarsolutions.agentic.inbox.ui.components.StatusPane
 import com.sonicstarsolutions.agentic.inbox.ui.components.folderIcon
+import com.sonicstarsolutions.agentic.inbox.ui.folderDisplayName
+import com.sonicstarsolutions.agentic.inbox.ui.rememberDayLabels
+import com.sonicstarsolutions.agentic.inbox.ui.rememberTimeFormatLabels
 import com.sonicstarsolutions.agentic.inbox.util.HtmlTextExtractor
 import com.sonicstarsolutions.agentic.inbox.util.EmailAddressUtils
 import com.sonicstarsolutions.agentic.inbox.util.EmailDayGrouper
@@ -108,6 +145,8 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
+import com.sonicstarsolutions.agentic.inbox.ui.safePluralStringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -138,11 +177,12 @@ fun ThreadScreen(
     val scope = rememberCoroutineScope()
     val currentSearchFrom by rememberUpdatedState(onSearchFrom)
     val currentSearchFor by rememberUpdatedState(onSearchFor)
-    val addressActions = remember(clipboard) {
+    val addressCopiedLabel = safeStringResource(Res.string.thread_address_copied)
+    val addressActions = remember(clipboard, addressCopiedLabel) {
         AddressActions(
             onCopy = { address ->
                 clipboard.setText(AnnotatedString(address))
-                scope.launch { snackbarHostState.showSnackbar("Address copied") }
+                scope.launch { snackbarHostState.showSnackbar(addressCopiedLabel) }
             },
             onSearchFrom = { currentSearchFrom(it) },
             onSearchFor = { currentSearchFor(it) },
@@ -157,12 +197,15 @@ fun ThreadScreen(
         onPauseOrDispose {}
     }
 
+    val actionResult = state.actionResult
+    val actionResultMessage = when (actionResult) {
+        null -> null
+        is ThreadActionResult.Success -> actionResult.message.asString()
+        is ThreadActionResult.Failure -> actionResult.message.asString()
+    }
     LaunchedEffect(state.actionResult) {
         val result = state.actionResult ?: return@LaunchedEffect
-        val message = when (result) {
-            is ThreadActionResult.Success -> result.message
-            is ThreadActionResult.Failure -> result.message
-        }
+        val message = actionResultMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message)
         viewModel.consumeActionResult()
         if (result is ThreadActionResult.Success && result.shouldNavigateBack) {
@@ -181,20 +224,22 @@ fun ThreadScreen(
 
     // Messages arrive oldest first, so the groups read top to bottom in time order.
     val timeZone = remember { TimeZone.currentSystemDefault() }
-    val dayGroups = remember(state.messages) {
+    val dayLabels = rememberDayLabels()
+    val dayGroups = remember(state.messages, dayLabels) {
         EmailDayGrouper.group(
             items = state.messages,
             instantOf = { EmailDayGrouper.instantOrEpoch(it.date) },
             now = Clock.System.now(),
             zone = timeZone,
+            labels = dayLabels,
         )
     }
 
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Delete email") },
-            text = { Text("This email will be deleted. This can't be undone.") },
+            title = { Text(safePluralStringResource(Res.plurals.delete_emails_title, 1, 1)) },
+            text = { Text(safeStringResource(Res.string.thread_delete_email_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -202,11 +247,11 @@ fun ThreadScreen(
                         viewModel.delete()
                     },
                 ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text(safeStringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showDeleteDialog = false }) { Text(safeStringResource(Res.string.action_cancel)) }
             },
         )
     }
@@ -234,37 +279,37 @@ fun ThreadScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         if (useCloseAffordance) {
-                            Icon(Icons.Default.Close, contentDescription = "Close")
+                            Icon(Icons.Default.Close, contentDescription = safeStringResource(Res.string.action_close))
                         } else {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = safeStringResource(Res.string.action_back))
                         }
                     }
                 },
                 actions = {
                     if (showThreadActions) {
                         IconButton(onClick = viewModel::archive, enabled = !state.actionInProgress) {
-                            Icon(Icons.Default.Archive, contentDescription = "Archive")
+                            Icon(Icons.Default.Archive, contentDescription = safeStringResource(Res.string.action_archive))
                         }
                         IconButton(onClick = { showDeleteDialog = true }, enabled = !state.actionInProgress) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete")
+                            Icon(Icons.Default.Delete, contentDescription = safeStringResource(Res.string.action_delete))
                         }
                         // Archive, Delete, overflow: Move and Spam are rarer, so their labels
                         // do the explaining instead of two more bare icons.
                         var showOverflow by remember { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { showOverflow = true }) {
-                                Icon(Icons.Default.MoreVert, contentDescription = "More actions")
+                                Icon(Icons.Default.MoreVert, contentDescription = safeStringResource(Res.string.action_more_actions))
                             }
                             DropdownMenu(expanded = showOverflow, onDismissRequest = { showOverflow = false }) {
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null) },
-                                    text = { Text("Move to folder") },
+                                    text = { Text(safeStringResource(Res.string.action_move_to_folder)) },
                                     enabled = !state.actionInProgress && state.folders.isNotEmpty(),
                                     onClick = { showOverflow = false; showMoveSheet = true },
                                 )
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.Default.Report, contentDescription = null) },
-                                    text = { Text("Mark as spam") },
+                                    text = { Text(safeStringResource(Res.string.action_mark_as_spam)) },
                                     enabled = !state.actionInProgress,
                                     onClick = { showOverflow = false; viewModel.markSpam() },
                                 )
@@ -317,10 +362,10 @@ fun ThreadScreen(
 
             state.errorMessage != null -> StatusPane(
                 icon = Icons.Default.ErrorOutline,
-                title = "Couldn't load this conversation",
-                detail = state.errorMessage,
+                title = safeStringResource(Res.string.thread_error_load_title),
+                detail = state.errorMessage.asStringOrNull(),
             ) {
-                Button(onClick = viewModel::retry) { Text("Retry") }
+                Button(onClick = viewModel::retry) { Text(safeStringResource(Res.string.action_retry)) }
             }
 
             else -> LazyColumn(
@@ -395,7 +440,7 @@ private fun DraftBottomBar(
                 onClick = onEdit,
                 enabled = !actionInProgress,
                 modifier = Modifier.weight(1f),
-            ) { Text("Edit") }
+            ) { Text(safeStringResource(Res.string.action_edit)) }
             Button(
                 onClick = onSend,
                 enabled = !actionInProgress,
@@ -404,7 +449,7 @@ private fun DraftBottomBar(
                 if (actionInProgress) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Send")
+                    Text(safeStringResource(Res.string.action_send))
                 }
             }
         }
@@ -425,14 +470,14 @@ private fun MoveToFolderSheet(
         sheetState = sheetState,
     ) {
         Text(
-            text = "Move to folder",
+            text = safeStringResource(Res.string.action_move_to_folder),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
         )
         LazyColumn(modifier = Modifier.fillMaxWidth()) {
             items(folders, key = { it.id }) { folder ->
                 ListItem(
-                    headlineContent = { Text(folder.name) },
+                    headlineContent = { Text(folderDisplayName(folder)) },
                     leadingContent = {
                         Icon(folderIcon(folder), contentDescription = null)
                     },
@@ -469,12 +514,18 @@ private fun MessageCard(
     modifier: Modifier = Modifier,
 ) {
     val isDraft = message.folderId == SystemFolders.DRAFT
-    val fromText = EmailAddressUtils.senderLabel(message.sender, mailboxEmail)
-    val toText = EmailAddressUtils.displayName(message.recipient, mailboxEmail)
+    val youLabel = safeStringResource(Res.string.you)
+    val timeLabels = rememberTimeFormatLabels()
+    val fromText = EmailAddressUtils.senderLabel(message.sender, mailboxEmail, youLabel = youLabel)
+    val toText = EmailAddressUtils.displayName(message.recipient, mailboxEmail, youLabel = youLabel)
     val senderPerson = remember(message.sender) { EmailAddressUtils.parseAddresses(message.sender).firstOrNull() }
     val toPeople = remember(message.recipient) { EmailAddressUtils.parseAddresses(message.recipient) }
     val ccPeople = remember(message.cc) { EmailAddressUtils.parseAddresses(message.cc) }
     val replyToPeople = remember(message.replyTo) { EmailAddressUtils.parseAddresses(message.replyTo) }
+    val starDescription = safeStringResource(if (message.starred) Res.string.action_unstar else Res.string.action_star)
+    val readDescription = safeStringResource(
+        if (message.read) Res.string.action_mark_as_unread else Res.string.action_mark_as_read,
+    )
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -539,7 +590,7 @@ private fun MessageCard(
                         IconButton(onClick = onToggleStarred, modifier = Modifier.size(HeaderIconButtonSize)) {
                             Icon(
                                 imageVector = if (message.starred) Icons.Default.Star else Icons.Default.StarBorder,
-                                contentDescription = if (message.starred) "Unstar" else "Star",
+                                contentDescription = starDescription,
                                 tint = if (message.starred) MaterialTheme.airmail.star else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(20.dp),
                             )
@@ -548,7 +599,7 @@ private fun MessageCard(
                             IconButton(onClick = onToggleRead, enabled = !actionInProgress, modifier = Modifier.size(HeaderIconButtonSize)) {
                                 Icon(
                                     imageVector = if (message.read) Icons.Default.MarkEmailUnread else Icons.Default.MarkEmailRead,
-                                    contentDescription = if (message.read) "Mark as unread" else "Mark as read",
+                                    contentDescription = readDescription,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -566,7 +617,7 @@ private fun MessageCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "to $toText",
+                                text = safeStringResource(Res.string.thread_to_prefix, toText),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -574,7 +625,7 @@ private fun MessageCard(
                                 modifier = Modifier.weight(1f),
                             )
                             Text(
-                                text = EmailTimeFormatter.format(message.date),
+                                text = EmailTimeFormatter.format(message.date, labels = timeLabels),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -582,11 +633,20 @@ private fun MessageCard(
                     }
 
                     if (expanded) {
-                        AddressLine("to", toPeople, mailboxEmail, isSender = false, actions = addressActions)
-                        AddressLine("cc", ccPeople, mailboxEmail, isSender = false, actions = addressActions)
-                        AddressLine("reply-to", replyToPeople, mailboxEmail, isSender = false, actions = addressActions)
+                        AddressLine(
+                            safeStringResource(Res.string.thread_address_to),
+                            toPeople, mailboxEmail, isSender = false, actions = addressActions,
+                        )
+                        AddressLine(
+                            safeStringResource(Res.string.thread_address_cc),
+                            ccPeople, mailboxEmail, isSender = false, actions = addressActions,
+                        )
+                        AddressLine(
+                            safeStringResource(Res.string.thread_address_reply_to),
+                            replyToPeople, mailboxEmail, isSender = false, actions = addressActions,
+                        )
                         Text(
-                            text = EmailTimeFormatter.formatAbsolute(message.date),
+                            text = EmailTimeFormatter.formatAbsolute(message.date, labels = timeLabels),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -645,12 +705,12 @@ private fun MessageCard(
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
-                                text = "Images blocked for your privacy",
+                                text = safeStringResource(Res.string.thread_images_blocked),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(onClick = onAllowImages) { Text("Load images") }
+                            TextButton(onClick = onAllowImages) { Text(safeStringResource(Res.string.thread_load_images)) }
                         }
                     }
                 }
@@ -678,7 +738,7 @@ private fun MessageCard(
                     )
                 } else {
                     Text(
-                        text = "(No content)",
+                        text = safeStringResource(Res.string.thread_no_content),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
@@ -721,7 +781,7 @@ private fun MessageCard(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Text("Reply", modifier = Modifier.padding(start = 6.dp))
+                            Text(safeStringResource(Res.string.action_reply), modifier = Modifier.padding(start = 6.dp))
                         }
                         TextButton(onClick = onReplyAll, enabled = !actionInProgress) {
                             Icon(
@@ -729,7 +789,7 @@ private fun MessageCard(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Text("Reply all", modifier = Modifier.padding(start = 6.dp))
+                            Text(safeStringResource(Res.string.action_reply_all), modifier = Modifier.padding(start = 6.dp))
                         }
                         TextButton(onClick = onForward, enabled = !actionInProgress) {
                             Icon(
@@ -737,7 +797,7 @@ private fun MessageCard(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Text("Forward", modifier = Modifier.padding(start = 6.dp))
+                            Text(safeStringResource(Res.string.action_forward), modifier = Modifier.padding(start = 6.dp))
                         }
                     }
                 }
@@ -755,7 +815,7 @@ private fun DraftLabel() {
         shape = RoundedCornerShape(4.dp),
     ) {
         Text(
-            text = "Draft",
+            text = safeStringResource(Res.string.thread_draft_label),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onTertiaryContainer,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),

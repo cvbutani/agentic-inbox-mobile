@@ -1,5 +1,9 @@
 package com.sonicstarsolutions.agentic.inbox.ui.compose
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.compose_error_file_too_large
+import agentic_inbox.sharedui.generated.resources.compose_error_nothing_to_share
+import agentic_inbox.sharedui.generated.resources.compose_error_total_too_large
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.SharePayload
 import com.sonicstarsolutions.agentic.inbox.domain.model.SharedFile
@@ -24,6 +28,7 @@ import com.sonicstarsolutions.agentic.inbox.testutil.FakeLastSenderStore
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeScheduleRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeThreadRepository
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -180,9 +185,10 @@ class ComposeShareTest {
 
         val state = viewModel.state.value
         assertEquals(listOf("ok.txt"), state.attachments.map { it.filename })
-        val error = assertNotNull(state.errorMessage)
-        assertTrue("huge.zip" in error, error)
-        assertTrue("larger than 15 MB" in error, error)
+        assertEquals(
+            UiMessage.Resource(Res.string.compose_error_file_too_large, listOf("huge.zip")),
+            assertNotNull(state.errorMessage),
+        )
     }
 
     @Test
@@ -200,7 +206,7 @@ class ComposeShareTest {
 
         val state = viewModel.state.value
         assertEquals(listOf("one.bin", "two.bin"), state.attachments.map { it.filename })
-        assertEquals("Attachments can't exceed 25 MB in total", state.errorMessage)
+        assertEquals(UiMessage.Resource(Res.string.compose_error_total_too_large), state.errorMessage)
     }
 
     @Test
@@ -214,7 +220,7 @@ class ComposeShareTest {
 
         val state = viewModel.state.value
         assertEquals(listOf("ok.txt"), state.attachments.map { it.filename })
-        assertEquals("Couldn't attach \"locked.pdf\"", state.errorMessage)
+        assertEquals(UiMessage.Text("Couldn't attach \"locked.pdf\""), state.errorMessage)
     }
 
     @Test
@@ -249,6 +255,6 @@ class ComposeShareTest {
         val state = viewModel.state.value
         assertTrue(state.attachments.isEmpty())
         assertFalse(state.loading)
-        assertEquals("Nothing to share from that item.", state.errorMessage)
+        assertEquals(UiMessage.Resource(Res.string.compose_error_nothing_to_share), state.errorMessage)
     }
 }

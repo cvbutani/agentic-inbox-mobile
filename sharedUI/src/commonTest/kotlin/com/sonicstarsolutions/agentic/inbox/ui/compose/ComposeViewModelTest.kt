@@ -1,5 +1,10 @@
 package com.sonicstarsolutions.agentic.inbox.ui.compose
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.compose_error_recipient_required
+import agentic_inbox.sharedui.generated.resources.send_later_problem_too_far
+import agentic_inbox.sharedui.generated.resources.send_later_problem_too_soon
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.Contact
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
@@ -195,7 +200,7 @@ class ComposeViewModelTest {
         viewModel.send()
 
         assertTrue(emailRepository.sendCalls.isEmpty())
-        assertEquals("At least one recipient is required.", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Resource(Res.string.compose_error_recipient_required), viewModel.state.value.errorMessage)
     }
 
     @Test
@@ -270,7 +275,7 @@ class ComposeViewModelTest {
 
         viewModel.send()
 
-        assertEquals("rejected", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("rejected"), viewModel.state.value.errorMessage)
         assertFalse(viewModel.state.value.sent)
         assertFalse(viewModel.state.value.sending)
     }
@@ -450,7 +455,7 @@ class ComposeViewModelTest {
         viewModel.scheduleSend(tomorrowMorning, now)
 
         assertTrue(schedule.scheduleCalls.isEmpty())
-        assertEquals("At least one recipient is required.", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Resource(Res.string.compose_error_recipient_required), viewModel.state.value.errorMessage)
     }
 
     @Test
@@ -476,10 +481,10 @@ class ComposeViewModelTest {
         val viewModel = readyToSend(scheduleRepository = schedule)
 
         viewModel.scheduleSend(now, now)
-        assertEquals("Pick a time at least a couple of minutes from now.", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Resource(Res.string.send_later_problem_too_soon), viewModel.state.value.errorMessage)
 
         viewModel.scheduleSend(kotlin.time.Instant.parse("2027-06-01T09:00:00Z"), now)
-        assertEquals("Pick a time within the next 90 days.", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Resource(Res.string.send_later_problem_too_far), viewModel.state.value.errorMessage)
 
         assertTrue(schedule.scheduleCalls.isEmpty())
     }
@@ -491,7 +496,7 @@ class ComposeViewModelTest {
 
         viewModel.scheduleSend(tomorrowMorning, now)
 
-        assertEquals("Scheduled messages cannot have attachments yet", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("Scheduled messages cannot have attachments yet"), viewModel.state.value.errorMessage)
         assertFalse(viewModel.state.value.sent)
         assertFalse(viewModel.state.value.sending)
     }

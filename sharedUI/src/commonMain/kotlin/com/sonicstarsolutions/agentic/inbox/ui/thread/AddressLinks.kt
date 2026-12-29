@@ -27,7 +27,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.thread_address_options
+import agentic_inbox.sharedui.generated.resources.thread_copy_address
+import agentic_inbox.sharedui.generated.resources.thread_search_for
+import agentic_inbox.sharedui.generated.resources.thread_search_mail_from
+import agentic_inbox.sharedui.generated.resources.you
 import com.sonicstarsolutions.agentic.inbox.util.EmailAddressUtils
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
 
 
 /**
@@ -98,8 +105,14 @@ internal fun AddressLink(
 ) {
     var open by remember { mutableStateOf(false) }
     val own = ownEmail != null && person.address.equals(ownEmail, ignoreCase = true)
-    val shown = if (own && person.name == null) "You" else person.label
+    val youLabel = safeStringResource(Res.string.you)
+    val shown = if (own && person.name == null) youLabel else person.label
     val searchName = if (own && person.name == null) person.address else shown
+    val optionsLabel = safeStringResource(Res.string.thread_address_options, person.address)
+    val searchLabel = safeStringResource(
+        if (isSender) Res.string.thread_search_mail_from else Res.string.thread_search_for,
+        searchName,
+    )
     Box(modifier = modifier) {
         Text(
             text = if (trailingComma) "$shown," else shown,
@@ -111,7 +124,7 @@ internal fun AddressLink(
             // minimumInteractiveComponentSize also forced 48dp of width and centred short names.
             modifier = Modifier
                 .heightIn(min = AddressRowHeight)
-                .clickable(role = Role.Button, onClickLabel = "Address options for ${person.address}") { open = true }
+                .clickable(role = Role.Button, onClickLabel = optionsLabel) { open = true }
                 .wrapContentHeight(Alignment.CenterVertically),
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -123,13 +136,13 @@ internal fun AddressLink(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             DropdownMenuItem(
-                text = { Text("Copy address") },
+                text = { Text(safeStringResource(Res.string.thread_copy_address)) },
                 leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
                 onClick = { open = false; actions.onCopy(person.address) },
             )
             DropdownMenuItem(
                 // "Search for You" says nothing; the address does.
-                text = { Text(if (isSender) "Search mail from $searchName" else "Search for $searchName") },
+                text = { Text(searchLabel) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 onClick = {
                     open = false

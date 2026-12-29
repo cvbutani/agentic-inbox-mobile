@@ -30,12 +30,21 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.action_star
+import agentic_inbox.sharedui.generated.resources.action_unstar
+import agentic_inbox.sharedui.generated.resources.message_count
+import agentic_inbox.sharedui.generated.resources.not_selected
+import agentic_inbox.sharedui.generated.resources.selected
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
 import com.sonicstarsolutions.agentic.inbox.theme.ListRowDimens
 import com.sonicstarsolutions.agentic.inbox.theme.airmail
+import com.sonicstarsolutions.agentic.inbox.ui.rememberTimeFormatLabels
 import com.sonicstarsolutions.agentic.inbox.util.EmailAddressUtils
 import com.sonicstarsolutions.agentic.inbox.util.EmailTimeFormatter
 import com.sonicstarsolutions.agentic.inbox.util.HtmlTextExtractor
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
+import com.sonicstarsolutions.agentic.inbox.ui.safePluralStringResource
 
 /**
  * One email row on the shared 72dp list grid: a 40dp avatar in a 16dp gutter, then every line of
@@ -54,8 +63,8 @@ fun EmailListItem(
     selectionMode: Boolean = false,
     selected: Boolean = false,
     /** The time label. Rows under a day header pass [EmailTimeFormatter.formatClock] (the header
-     * carries the day); rows with no header, like search results, keep the default. */
-    timeText: String = EmailTimeFormatter.format(email.date),
+     * carries the day); rows with no header, like search results, use the localized default. */
+    timeText: String? = null,
     /** Which mailbox the row lives in, shown as a small tag. Only set where rows from several
      * mailboxes share one list (the domain-wide "All inboxes"). */
     mailboxLabel: String? = null,
@@ -72,6 +81,17 @@ fun EmailListItem(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val timeLabels = rememberTimeFormatLabels()
+    val resolvedTimeText = timeText ?: remember(email.date, timeLabels) {
+        EmailTimeFormatter.format(email.date, labels = timeLabels)
+    }
+    val selectedDescription = safeStringResource(if (selected) Res.string.selected else Res.string.not_selected)
+    val threadCountDescription = if (email.threadCount > 1) {
+        safePluralStringResource(Res.plurals.message_count, email.threadCount, email.threadCount)
+    } else {
+        ""
+    }
+    val starDescription = safeStringResource(if (email.starred) Res.string.action_unstar else Res.string.action_star)
 
     Surface(
         modifier = modifier
@@ -79,7 +99,7 @@ fun EmailListItem(
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .semantics {
                 // The row is the control, so it must say what the check circle shows.
-                if (selectionMode) stateDescription = if (selected) "Selected" else "Not selected"
+                if (selectionMode) stateDescription = selectedDescription
             },
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
     ) {
@@ -142,12 +162,12 @@ fun EmailListItem(
                                 text = email.threadCount.toString(),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.semantics { contentDescription = "${email.threadCount} messages" },
+                                modifier = Modifier.semantics { contentDescription = threadCountDescription },
                             )
                         }
                     }
                     Text(
-                        text = timeText,
+                        text = resolvedTimeText,
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = contentWeight),
                         color = if (isUnread && !selected) MaterialTheme.colorScheme.primary else secondaryColor,
                     )
@@ -210,7 +230,7 @@ fun EmailListItem(
                         IconButton(onClick = onToggleStarred) {
                             Icon(
                                 imageVector = if (email.starred) Icons.Default.Star else Icons.Default.StarBorder,
-                                contentDescription = if (email.starred) "Unstar" else "Star",
+                                contentDescription = starDescription,
                                 tint = if (email.starred && !selected) {
                                     MaterialTheme.airmail.star
                                 } else {

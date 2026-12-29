@@ -2,6 +2,11 @@ package com.sonicstarsolutions.agentic.inbox.ui.onboarding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.error_unknown
+import agentic_inbox.sharedui.generated.resources.onboarding_error_fields_required
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
+import com.sonicstarsolutions.agentic.inbox.ui.toUiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.Credentials
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.LoadCredentialsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveCredentialsUseCase
@@ -19,7 +24,7 @@ data class OnboardingUiState(
     val clientId: String = "",
     val clientSecret: String = "",
     val validating: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: UiMessage? = null,
     val saved: Boolean = false,
 )
 
@@ -57,7 +62,7 @@ class OnboardingViewModel(
         val current = _state.value
         if (current.validating) return
         if (current.baseUrl.isBlank() || current.clientId.isBlank() || current.clientSecret.isBlank()) {
-            _state.update { it.copy(errorMessage = "All fields are required.") }
+            _state.update { it.copy(errorMessage = UiMessage.Resource(Res.string.onboarding_error_fields_required)) }
             return
         }
         _state.update { it.copy(validating = true, errorMessage = null) }
@@ -84,7 +89,7 @@ class OnboardingViewModel(
                     _state.update {
                         it.copy(
                             validating = false,
-                            errorMessage = t.message ?: "Unknown error",
+                            errorMessage = t.toUiMessage(Res.string.error_unknown),
                         )
                     }
                 }

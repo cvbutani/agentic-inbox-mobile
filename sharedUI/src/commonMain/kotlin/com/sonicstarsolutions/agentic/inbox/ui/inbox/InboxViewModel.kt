@@ -1,7 +1,28 @@
 package com.sonicstarsolutions.agentic.inbox.ui.inbox
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.error_failed_to_load
+import agentic_inbox.sharedui.generated.resources.error_failed_to_load_more
+import agentic_inbox.sharedui.generated.resources.error_failed_to_refresh
+import agentic_inbox.sharedui.generated.resources.error_failed_to_update_star
+import agentic_inbox.sharedui.generated.resources.failed_to_update_emails
+import agentic_inbox.sharedui.generated.resources.inbox_error_archive
+import agentic_inbox.sharedui.generated.resources.inbox_error_conversation_update
+import agentic_inbox.sharedui.generated.resources.inbox_error_delete
+import agentic_inbox.sharedui.generated.resources.inbox_error_create_label
+import agentic_inbox.sharedui.generated.resources.inbox_error_delete_label
+import agentic_inbox.sharedui.generated.resources.inbox_error_update_label
+import agentic_inbox.sharedui.generated.resources.inbox_folder_error_create
+import agentic_inbox.sharedui.generated.resources.inbox_folder_error_delete
+import agentic_inbox.sharedui.generated.resources.inbox_folder_error_rename
+import agentic_inbox.sharedui.generated.resources.inbox_folder_error_required
+import agentic_inbox.sharedui.generated.resources.inbox_folder_error_system_delete
+import agentic_inbox.sharedui.generated.resources.inbox_folder_error_system_rename
+import agentic_inbox.sharedui.generated.resources.inbox_label_name_required
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
+import com.sonicstarsolutions.agentic.inbox.ui.toUiMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import com.sonicstarsolutions.agentic.inbox.domain.model.BulkAction
@@ -66,12 +87,12 @@ data class InboxUiState(
     val emails: List<EmailSummary> = emptyList(),
     val totalCount: Int = 0,
     val page: Int = 1,
-    val errorMessage: String? = null,
+    val errorMessage: UiMessage? = null,
     val currentMailboxName: String = "Inbox",
     val folders: List<Folder> = SystemFolders.defaults,
     val currentFolder: Folder = SystemFolders.defaults.first { it.id == SystemFolders.INBOX },
     val creatingFolder: Boolean = false,
-    val folderActionError: String? = null,
+    val folderActionError: UiMessage? = null,
     val folderCreated: Boolean = false,
     val renamingFolder: Boolean = false,
     val folderRenamed: Boolean = false,
@@ -82,7 +103,7 @@ data class InboxUiState(
     val labels: List<Label> = emptyList(),
     /** When set, the list shows this label's emails (across folders) instead of [currentFolder]. */
     val currentLabel: Label? = null,
-    val labelActionError: String? = null,
+    val labelActionError: UiMessage? = null,
     /** Pulses true when a create/edit succeeded so the dialog can close (same pattern as folderCreated). */
     val labelSaved: Boolean = false,
     /** A swiped row waiting for the user to confirm its delete. */
@@ -281,12 +302,12 @@ class InboxViewModel(
                 val result = process.send(message)
                 if (result.isFailure) {
                     val failure = result.exceptionOrNull()
-                    _state.update { it.copy(errorMessage = failure?.message ?: failure?.let { it::class.simpleName } ?: "Retry failed") }
+                    _state.update { it.copy(errorMessage = UiMessage.Text(failure?.message ?: failure?.let { it::class.simpleName } ?: "Retry failed")) }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(errorMessage = e.message ?: e::class.simpleName ?: "Retry failed") }
+                _state.update { it.copy(errorMessage = UiMessage.Text(e.message ?: e::class.simpleName ?: "Retry failed")) }
             }
         }
     }
@@ -300,7 +321,7 @@ class InboxViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(errorMessage = e.message ?: e::class.simpleName ?: "Failed to delete queued message") }
+                _state.update { it.copy(errorMessage = UiMessage.Text(e.message ?: e::class.simpleName ?: "Failed to delete queued message")) }
             }
         }
     }
@@ -332,7 +353,7 @@ class InboxViewModel(
                     fillFilteredList()
                 }
                 .onFailure { t ->
-                    _state.update { it.copy(loading = false, errorMessage = t.message ?: t::class.simpleName ?: "Failed to load") }
+                    _state.update { it.copy(loading = false, errorMessage = t.toUiMessage(Res.string.error_failed_to_load)) }
                 }
         }
     }
@@ -363,7 +384,7 @@ class InboxViewModel(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    _state.update { it.copy(errorMessage = e.message ?: e::class.simpleName.toString()) }
+                    _state.update { it.copy(errorMessage = UiMessage.Text(e.message ?: e::class.simpleName.toString())) }
                 } finally {
                     _state.update { it.copy(refreshing = false) }
                 }
@@ -379,7 +400,7 @@ class InboxViewModel(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    _state.update { it.copy(errorMessage = e.message ?: e::class.simpleName.toString()) }
+                    _state.update { it.copy(errorMessage = UiMessage.Text(e.message ?: e::class.simpleName.toString())) }
                 }
             }
         }
@@ -395,7 +416,7 @@ class InboxViewModel(
                     fillFilteredList()
                 }
                 .onFailure { t ->
-                    _state.update { it.copy(refreshing = false, errorMessage = t.message ?: t::class.simpleName ?: "Failed to refresh") }
+                    _state.update { it.copy(refreshing = false, errorMessage = t.toUiMessage(Res.string.error_failed_to_refresh)) }
                 }
         }
     }
@@ -413,7 +434,7 @@ class InboxViewModel(
                     fillFilteredList()
                 }
                 .onFailure { t ->
-                    _state.update { it.copy(loading = false, errorMessage = t.message ?: t::class.simpleName ?: "Failed to load more") }
+                    _state.update { it.copy(loading = false, errorMessage = t.toUiMessage(Res.string.error_failed_to_load_more)) }
                 }
         }
     }
@@ -481,7 +502,7 @@ class InboxViewModel(
                     fillFilteredList()
                 }
                 .onFailure { t ->
-                    _state.update { it.copy(loading = false, errorMessage = t.message ?: t::class.simpleName ?: "Failed to load") }
+                    _state.update { it.copy(loading = false, errorMessage = t.toUiMessage(Res.string.error_failed_to_load)) }
                 }
         }
     }
@@ -489,7 +510,7 @@ class InboxViewModel(
     fun createFolder(name: String) {
         val trimmed = name.trim()
         if (trimmed.isBlank()) {
-            _state.update { it.copy(folderActionError = "Folder name is required.") }
+            _state.update { it.copy(folderActionError = UiMessage.Resource(Res.string.inbox_folder_error_required)) }
             return
         }
         if (_state.value.creatingFolder) return
@@ -501,7 +522,7 @@ class InboxViewModel(
                 }
                 .onFailure { t ->
                     _state.update {
-                        it.copy(creatingFolder = false, folderActionError = t.message ?: t::class.simpleName ?: "Failed to create folder")
+                        it.copy(creatingFolder = false, folderActionError = t.toUiMessage(Res.string.inbox_folder_error_create))
                     }
                 }
         }
@@ -517,12 +538,12 @@ class InboxViewModel(
 
     fun renameFolder(folder: Folder, name: String) {
         if (folder.isSystem) {
-            _state.update { it.copy(folderActionError = "System folders can't be renamed.") }
+            _state.update { it.copy(folderActionError = UiMessage.Resource(Res.string.inbox_folder_error_system_rename)) }
             return
         }
         val trimmed = name.trim()
         if (trimmed.isBlank()) {
-            _state.update { it.copy(folderActionError = "Folder name is required.") }
+            _state.update { it.copy(folderActionError = UiMessage.Resource(Res.string.inbox_folder_error_required)) }
             return
         }
         if (_state.value.renamingFolder) return
@@ -544,7 +565,7 @@ class InboxViewModel(
                 }
                 .onFailure { t ->
                     _state.update {
-                        it.copy(renamingFolder = false, folderActionError = t.message ?: t::class.simpleName ?: "Failed to rename folder")
+                        it.copy(renamingFolder = false, folderActionError = t.toUiMessage(Res.string.inbox_folder_error_rename))
                     }
                 }
         }
@@ -556,7 +577,7 @@ class InboxViewModel(
 
     fun deleteFolder(folder: Folder) {
         if (folder.isSystem) {
-            _state.update { it.copy(folderActionError = "System folders can't be deleted.") }
+            _state.update { it.copy(folderActionError = UiMessage.Resource(Res.string.inbox_folder_error_system_delete)) }
             return
         }
         if (_state.value.deletingFolder) return
@@ -574,7 +595,7 @@ class InboxViewModel(
                 }
                 .onFailure { t ->
                     _state.update {
-                        it.copy(deletingFolder = false, folderActionError = t.message ?: t::class.simpleName ?: "Failed to delete folder")
+                        it.copy(deletingFolder = false, folderActionError = t.toUiMessage(Res.string.inbox_folder_error_delete))
                     }
                 }
         }
@@ -595,7 +616,7 @@ class InboxViewModel(
                     _state.update { current ->
                         current.copy(
                             emails = current.emails.map { if (it.id == email.id) it.copy(starred = email.starred) else it },
-                            errorMessage = t.message ?: t::class.simpleName ?: "Failed to update star",
+                            errorMessage = t.toUiMessage(Res.string.error_failed_to_update_star),
                         )
                     }
                 }
@@ -609,8 +630,8 @@ class InboxViewModel(
     fun toggleRead(email: EmailSummary) {
         val markRead = email.isUnread()
         viewModelScope.launch {
-            val result = bulkOne(if (markRead) BulkAction.READ else BulkAction.UNREAD, email)
-            result.onSuccess {
+            val failure = bulkOne(if (markRead) BulkAction.READ else BulkAction.UNREAD, email)
+            if (failure == null) {
                 _state.update { current ->
                     current.copy(
                         emails = current.emails.map {
@@ -619,8 +640,8 @@ class InboxViewModel(
                     )
                 }
                 loadFolders()
-            }.onFailure { t ->
-                _state.update { it.copy(errorMessage = t.message ?: "Failed to update") }
+            } else {
+                _state.update { it.copy(errorMessage = failure) }
             }
         }
     }
@@ -702,32 +723,39 @@ class InboxViewModel(
         val committedFolder = folderScope()
         _state.update { it.copy(pendingDelete = null) }
         externalScope.launch {
-            val result = if (pending.archive) {
-                if (pending.email.isConversation && wasInboxView) {
-                    bulkOne(
-                        BulkAction.MOVE,
-                        pending.email,
-                        SystemFolders.ARCHIVE,
-                        inboxView = wasInboxView,
-                        folder = committedFolder,
-                    )
-                } else {
-                    moveEmailUseCase(mailboxOf(pending.email), pending.email.id, SystemFolders.ARCHIVE)
-                }
-            } else if (pending.email.isConversation && wasInboxView) {
-                bulkOne(BulkAction.DELETE, pending.email, inboxView = wasInboxView, folder = committedFolder)
-            } else {
-                deleteEmailUseCase(mailboxOf(pending.email), pending.email.id)
+            val isBulkConversation = pending.email.isConversation && wasInboxView
+            val bulkFailure = when {
+                pending.archive && isBulkConversation -> bulkOne(
+                    BulkAction.MOVE,
+                    pending.email,
+                    SystemFolders.ARCHIVE,
+                    inboxView = wasInboxView,
+                    folder = committedFolder,
+                )
+                !pending.archive && isBulkConversation ->
+                    bulkOne(BulkAction.DELETE, pending.email, inboxView = wasInboxView, folder = committedFolder)
+                else -> null
             }
-            result.onSuccess { loadFolders() }.onFailure { t ->
+            val singleResult = when {
+                pending.archive && !isBulkConversation ->
+                    moveEmailUseCase(mailboxOf(pending.email), pending.email.id, SystemFolders.ARCHIVE)
+                !pending.archive && !isBulkConversation ->
+                    deleteEmailUseCase(mailboxOf(pending.email), pending.email.id)
+                else -> null
+            }
+            val failure = bulkFailure ?: singleResult?.exceptionOrNull()?.toUiMessage(
+                if (pending.archive) Res.string.inbox_error_archive else Res.string.inbox_error_delete,
+            )
+            if (failure == null) {
+                loadFolders()
+            } else {
                 _state.update { current ->
                     val restored = current.emails.toMutableList()
                         .apply { add(pending.originalIndex.coerceAtMost(size), pending.email) }
                     current.copy(
                         emails = restored,
                         totalCount = current.totalCount + 1,
-                        errorMessage = t.message ?: t::class.simpleName
-                            ?: if (pending.archive) "Failed to archive" else "Failed to delete",
+                        errorMessage = failure,
                     )
                 }
             }
@@ -784,14 +812,14 @@ class InboxViewModel(
         folderId: String? = null,
         inboxView: Boolean = _state.value.currentLabel == null,
         folder: String? = folderScope(),
-    ): Result<Unit> {
+    ): UiMessage? {
         val conversations = if (inboxView && email.isConversation) mapOf(email.id to email.threadId!!) else emptyMap()
         val outcome = bulkUpdateEmails(
             mailboxOf(email), action, listOf(email.id), folderId,
             conversations = conversations,
             folder = folder,
         )
-        return if (outcome.failed.isEmpty()) Result.success(Unit) else Result.failure(RuntimeException("Couldn't update the conversation"))
+        return if (outcome.failed.isEmpty()) null else UiMessage.Resource(Res.string.inbox_error_conversation_update)
     }
 
     // --- live updates -------------------------------------------------------------------------
@@ -873,7 +901,7 @@ class InboxViewModel(
                     fillFilteredList()
                 }
                 .onFailure { t ->
-                    _state.update { it.copy(loading = false, errorMessage = t.message ?: t::class.simpleName ?: "Failed to load") }
+                    _state.update { it.copy(loading = false, errorMessage = t.toUiMessage(Res.string.error_failed_to_load)) }
                 }
         }
     }
@@ -888,7 +916,7 @@ class InboxViewModel(
     fun createLabel(name: String, color: String) {
         val trimmed = name.trim()
         if (trimmed.isBlank()) {
-            _state.update { it.copy(labelActionError = "Label name is required.") }
+            _state.update { it.copy(labelActionError = UiMessage.Resource(Res.string.inbox_label_name_required)) }
             return
         }
         _state.update { it.copy(labelActionError = null) }
@@ -898,7 +926,7 @@ class InboxViewModel(
                     _state.update { it.copy(labels = (it.labels + label).sortedBy { l -> l.name.lowercase() }, labelSaved = true) }
                 }
                 .onFailure { t ->
-                    _state.update { it.copy(labelActionError = t.message ?: t::class.simpleName ?: "Failed to create label") }
+                    _state.update { it.copy(labelActionError = t.toUiMessage(Res.string.inbox_error_create_label)) }
                 }
         }
     }
@@ -906,7 +934,7 @@ class InboxViewModel(
     fun updateLabel(label: Label, name: String, color: String) {
         val trimmed = name.trim()
         if (trimmed.isBlank()) {
-            _state.update { it.copy(labelActionError = "Label name is required.") }
+            _state.update { it.copy(labelActionError = UiMessage.Resource(Res.string.inbox_label_name_required)) }
             return
         }
         val newName = trimmed.takeIf { it != label.name }
@@ -933,7 +961,7 @@ class InboxViewModel(
                     }
                 }
                 .onFailure { t ->
-                    _state.update { it.copy(labelActionError = t.message ?: t::class.simpleName ?: "Failed to update label") }
+                    _state.update { it.copy(labelActionError = t.toUiMessage(Res.string.inbox_error_update_label)) }
                 }
         }
     }
@@ -953,7 +981,7 @@ class InboxViewModel(
                     if (wasOpen) leaveLabel()
                 }
                 .onFailure { t ->
-                    _state.update { it.copy(labelActionError = t.message ?: t::class.simpleName ?: "Failed to delete label") }
+                    _state.update { it.copy(labelActionError = t.toUiMessage(Res.string.inbox_error_delete_label)) }
                 }
         }
     }
@@ -1011,7 +1039,7 @@ class InboxViewModel(
                     totalCount = (current.totalCount - dropped.count { id -> current.emails.any { it.id == id } }).coerceAtLeast(0),
                     selectionMode = false,
                     selectedEmailIds = emptySet(),
-                    errorMessage = failed.size.takeIf { it > 0 }?.let { "Failed to update $it email(s)" },
+                    errorMessage = failureMessage(failed.size),
                 )
             }
         }
@@ -1088,6 +1116,12 @@ class InboxViewModel(
         }
     }
 
-    private fun failureMessage(outcome: BulkOutcome): String? =
-        outcome.failed.size.takeIf { it > 0 }?.let { "Failed to update $it email(s)" }
+    private fun failureMessage(outcome: BulkOutcome): UiMessage? = failureMessage(outcome.failed.size)
+
+    private fun failureMessage(failedCount: Int): UiMessage? =
+        if (failedCount > 0) {
+            UiMessage.Plural(Res.plurals.failed_to_update_emails, failedCount, listOf(failedCount))
+        } else {
+            null
+        }
 }

@@ -3,7 +3,9 @@ package com.sonicstarsolutions.agentic.inbox.di
 import com.sonicstarsolutions.agentic.inbox.domain.model.SharePayload
 import com.sonicstarsolutions.agentic.inbox.navigation.ShareRouter
 import com.sonicstarsolutions.agentic.inbox.ui.compose.ComposeMode
+import com.sonicstarsolutions.agentic.inbox.ui.compose.ComposePrefillStrings
 import com.sonicstarsolutions.agentic.inbox.ui.compose.ComposeViewModel
+import com.sonicstarsolutions.agentic.inbox.ui.compose.ResourceComposePrefillStrings
 import com.sonicstarsolutions.agentic.inbox.ui.inbox.InboxViewModel
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.picker.MailboxPickerViewModel
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.MailboxNotificationsViewModel
@@ -30,6 +32,7 @@ internal fun shareContentLoader(router: ShareRouter, shareId: String?): (suspend
     shareId?.let { id -> { consumeSharedContent(router, id) } }
 
 val viewModelModule = module {
+    single<ComposePrefillStrings> { ResourceComposePrefillStrings() }
     viewModelOf(::SplashViewModel)
     viewModelOf(::OnboardingViewModel)
     viewModelOf(::MailboxPickerViewModel)
@@ -113,7 +116,7 @@ val viewModelModule = module {
             } else {
                 null
             },
-        )
+            prefillStrings = get(),        )
     }
     viewModel { (mailboxId: String) -> ScheduledViewModel(get(), get(), get(), mailboxId) }
     viewModel { (mailboxId: String, domain: String?, initialQuery: String, initialFrom: String) ->

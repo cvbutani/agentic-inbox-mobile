@@ -80,7 +80,39 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.action_cancel
+import agentic_inbox.sharedui.generated.resources.action_discard
+import agentic_inbox.sharedui.generated.resources.action_keep
+import agentic_inbox.sharedui.generated.resources.action_more_actions
+import agentic_inbox.sharedui.generated.resources.action_send
+import agentic_inbox.sharedui.generated.resources.compose_attach_file
+import agentic_inbox.sharedui.generated.resources.compose_bcc
+import agentic_inbox.sharedui.generated.resources.compose_body_placeholder
+import agentic_inbox.sharedui.generated.resources.compose_cc
+import agentic_inbox.sharedui.generated.resources.compose_cc_bcc
+import agentic_inbox.sharedui.generated.resources.compose_choose_sender
+import agentic_inbox.sharedui.generated.resources.compose_format_bold
+import agentic_inbox.sharedui.generated.resources.compose_format_bulleted_list
+import agentic_inbox.sharedui.generated.resources.compose_format_insert_link
+import agentic_inbox.sharedui.generated.resources.compose_format_italic
+import agentic_inbox.sharedui.generated.resources.compose_format_quote
+import agentic_inbox.sharedui.generated.resources.compose_from
+import agentic_inbox.sharedui.generated.resources.compose_remove_attachment
+import agentic_inbox.sharedui.generated.resources.compose_send_from
+import agentic_inbox.sharedui.generated.resources.compose_send_later_menu
+import agentic_inbox.sharedui.generated.resources.compose_subject
+import agentic_inbox.sharedui.generated.resources.compose_title_edit_draft
+import agentic_inbox.sharedui.generated.resources.compose_title_forward
+import agentic_inbox.sharedui.generated.resources.compose_title_new
+import agentic_inbox.sharedui.generated.resources.compose_title_reply
+import agentic_inbox.sharedui.generated.resources.compose_title_reply_all
+import agentic_inbox.sharedui.generated.resources.compose_to
+import agentic_inbox.sharedui.generated.resources.discard_draft_message
+import agentic_inbox.sharedui.generated.resources.discard_draft_title
+import agentic_inbox.sharedui.generated.resources.selected
 import com.sonicstarsolutions.agentic.inbox.domain.model.Contact
+import com.sonicstarsolutions.agentic.inbox.ui.asStringOrNull
 import com.sonicstarsolutions.agentic.inbox.util.RichTextAction
 import com.sonicstarsolutions.agentic.inbox.util.RichTextEditing
 import com.sonicstarsolutions.agentic.inbox.ui.components.ErrorBanner
@@ -91,6 +123,7 @@ import com.sonicstarsolutions.agentic.inbox.ui.components.TopBarWithBand
 import com.sonicstarsolutions.agentic.inbox.util.formatFileSize
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -152,8 +185,8 @@ fun ComposeScreen(
     if (showDiscardDialog) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text("Discard draft") },
-            text = { Text("This draft will be deleted. This can't be undone.") },
+            title = { Text(safeStringResource(Res.string.discard_draft_title)) },
+            text = { Text(safeStringResource(Res.string.discard_draft_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -161,11 +194,11 @@ fun ComposeScreen(
                         viewModel.discardDraft()
                     },
                 ) {
-                    Text("Discard", color = MaterialTheme.colorScheme.error)
+                    Text(safeStringResource(Res.string.action_discard), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDiscardDialog = false }) { Text("Keep") }
+                TextButton(onClick = { showDiscardDialog = false }) { Text(safeStringResource(Res.string.action_keep)) }
             },
         )
     }
@@ -187,25 +220,25 @@ fun ComposeScreen(
                     },
                     navigationIcon = {
                         IconButton(onClick = onCancel) {
-                            Icon(Icons.Default.Close, contentDescription = "Cancel")
+                            Icon(Icons.Default.Close, contentDescription = safeStringResource(Res.string.action_cancel))
                         }
                     },
                     actions = {
                         val pickFiles = rememberAttachmentPicker(onFilePicked = viewModel::addAttachment)
                         IconButton(onClick = pickFiles, enabled = !state.sending) {
-                            Icon(Icons.Default.AttachFile, contentDescription = "Attach file")
+                            Icon(Icons.Default.AttachFile, contentDescription = safeStringResource(Res.string.compose_attach_file))
                         }
                         // Send is the screen's labeled floating action, so the bar keeps Attach
                         // and an overflow.
                         var showMenu by remember { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { showMenu = true }) {
-                                Icon(Icons.Default.MoreVert, contentDescription = "More actions")
+                                Icon(Icons.Default.MoreVert, contentDescription = safeStringResource(Res.string.action_more_actions))
                             }
                             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.Default.Schedule, contentDescription = null) },
-                                    text = { Text("Send later…") },
+                                    text = { Text(safeStringResource(Res.string.compose_send_later_menu)) },
                                     enabled = !state.sending,
                                     onClick = { showMenu = false; showSendLater = true },
                                 )
@@ -213,7 +246,7 @@ fun ComposeScreen(
                                 if (state.draftId != null) {
                                     DropdownMenuItem(
                                         leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null) },
-                                        text = { Text("Discard draft") },
+                                        text = { Text(safeStringResource(Res.string.discard_draft_title)) },
                                         enabled = !state.sending,
                                         onClick = { showMenu = false; showDiscardDialog = true },
                                     )
@@ -313,8 +346,9 @@ fun ComposeScreen(
                     .fillMaxSize()
                     .widthIn(max = FORM_MAX_WIDTH),
             ) {
-                state.errorMessage?.let { message ->
-                    ErrorBanner(message, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                val errorText = state.errorMessage.asStringOrNull()
+                if (errorText != null) {
+                    ErrorBanner(errorText, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
 
                 if (state.fromAddress.isNotBlank()) {
@@ -334,12 +368,12 @@ fun ComposeScreen(
                 ComposeFieldRow(
                     value = state.to,
                     onValueChange = viewModel::onToChanged,
-                    prefixLabel = "To",
+                    prefixLabel = safeStringResource(Res.string.compose_to),
                     keyboardOptions = addressKeyboard,
                     keyboardActions = nextField,
                     trailing = if (!showCcBcc) {
                         {
-                            TextButton(onClick = { showCcBcc = true }) { Text("Cc/Bcc") }
+                            TextButton(onClick = { showCcBcc = true }) { Text(safeStringResource(Res.string.compose_cc_bcc)) }
                         }
                     } else {
                         null
@@ -354,7 +388,7 @@ fun ComposeScreen(
                     ComposeFieldRow(
                         value = state.cc,
                         onValueChange = viewModel::onCcChanged,
-                        prefixLabel = "Cc",
+                        prefixLabel = safeStringResource(Res.string.compose_cc),
                         keyboardOptions = addressKeyboard,
                         keyboardActions = nextField,
                         onFocusLost = viewModel::dismissSuggestions,
@@ -364,7 +398,7 @@ fun ComposeScreen(
                     ComposeFieldRow(
                         value = state.bcc,
                         onValueChange = viewModel::onBccChanged,
-                        prefixLabel = "Bcc",
+                        prefixLabel = safeStringResource(Res.string.compose_bcc),
                         keyboardOptions = addressKeyboard,
                         keyboardActions = nextField,
                         onFocusLost = viewModel::dismissSuggestions,
@@ -376,7 +410,7 @@ fun ComposeScreen(
                 ComposeFieldRow(
                     value = state.subject,
                     onValueChange = viewModel::onSubjectChanged,
-                    placeholder = "Subject",
+                    placeholder = safeStringResource(Res.string.compose_subject),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     keyboardActions = nextField,
                 )
@@ -396,7 +430,7 @@ fun ComposeScreen(
                                 trailingIcon = {
                                     Icon(
                                         imageVector = Icons.Default.Close,
-                                        contentDescription = "Remove attachment",
+                                        contentDescription = safeStringResource(Res.string.compose_remove_attachment),
                                         modifier = Modifier.size(InputChipDefaults.IconSize),
                                     )
                                 },
@@ -422,7 +456,7 @@ fun ComposeScreen(
                             viewModel.onBodyChanged(value.text)
                         }
                     },
-                    placeholder = { Text("Compose email") },
+                    placeholder = { Text(safeStringResource(Res.string.compose_body_placeholder)) },
                     colors = borderlessFieldColors(),
                     // Stops above the Send button, so its last line is never underneath it.
                     modifier = Modifier.fillMaxWidth().weight(1f).padding(bottom = SEND_BUTTON_CLEARANCE),
@@ -444,11 +478,41 @@ private fun RichTextToolbar(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FormatButton(Icons.Default.FormatBold, "Bold", RichTextAction.BOLD, enabled, onAction)
-        FormatButton(Icons.Default.FormatItalic, "Italic", RichTextAction.ITALIC, enabled, onAction)
-        FormatButton(Icons.AutoMirrored.Filled.FormatListBulleted, "Bulleted list", RichTextAction.BULLET_LIST, enabled, onAction)
-        FormatButton(Icons.Default.FormatQuote, "Quote", RichTextAction.QUOTE, enabled, onAction)
-        FormatButton(Icons.Default.InsertLink, "Insert link", RichTextAction.LINK, enabled, onAction)
+        FormatButton(
+            Icons.Default.FormatBold,
+            safeStringResource(Res.string.compose_format_bold),
+            RichTextAction.BOLD,
+            enabled,
+            onAction,
+        )
+        FormatButton(
+            Icons.Default.FormatItalic,
+            safeStringResource(Res.string.compose_format_italic),
+            RichTextAction.ITALIC,
+            enabled,
+            onAction,
+        )
+        FormatButton(
+            Icons.AutoMirrored.Filled.FormatListBulleted,
+            safeStringResource(Res.string.compose_format_bulleted_list),
+            RichTextAction.BULLET_LIST,
+            enabled,
+            onAction,
+        )
+        FormatButton(
+            Icons.Default.FormatQuote,
+            safeStringResource(Res.string.compose_format_quote),
+            RichTextAction.QUOTE,
+            enabled,
+            onAction,
+        )
+        FormatButton(
+            Icons.Default.InsertLink,
+            safeStringResource(Res.string.compose_format_insert_link),
+            RichTextAction.LINK,
+            enabled,
+            onAction,
+        )
     }
 }
 
@@ -552,16 +616,17 @@ private fun SendButton(
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
             }
         },
-        text = { Text("Send") },
+        text = { Text(safeStringResource(Res.string.action_send)) },
     )
 }
 
+@Composable
 private fun titleFor(mode: ComposeMode): String = when (mode) {
-    ComposeMode.NEW -> "New message"
-    ComposeMode.REPLY -> "Reply"
-    ComposeMode.REPLY_ALL -> "Reply all"
-    ComposeMode.FORWARD -> "Forward"
-    ComposeMode.EDIT_DRAFT -> "Edit draft"
+    ComposeMode.NEW -> safeStringResource(Res.string.compose_title_new)
+    ComposeMode.REPLY -> safeStringResource(Res.string.compose_title_reply)
+    ComposeMode.REPLY_ALL -> safeStringResource(Res.string.compose_title_reply_all)
+    ComposeMode.FORWARD -> safeStringResource(Res.string.compose_title_forward)
+    ComposeMode.EDIT_DRAFT -> safeStringResource(Res.string.compose_title_edit_draft)
 }
 
 /**
@@ -591,7 +656,7 @@ private fun FromRow(
         ModalBottomSheet(onDismissRequest = { expanded = false }) {
             Column(modifier = Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
                 Text(
-                    text = "Send from",
+                    text = safeStringResource(Res.string.compose_send_from),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
@@ -637,7 +702,7 @@ private fun FromRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "From",
+                text = safeStringResource(Res.string.compose_from),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -652,7 +717,7 @@ private fun FromRow(
             if (canChoose) {
                 Icon(
                     imageVector = Icons.Default.ArrowDropDown,
-                    contentDescription = "Choose sender address",
+                    contentDescription = safeStringResource(Res.string.compose_choose_sender),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -663,7 +728,7 @@ private fun FromRow(
                     text = { Text(address) },
                     trailingIcon = {
                         if (address.equals(selected, ignoreCase = true)) {
-                            Icon(Icons.Default.Check, contentDescription = "Selected")
+                            Icon(Icons.Default.Check, contentDescription = safeStringResource(Res.string.selected))
                         }
                     },
                     onClick = {
@@ -735,6 +800,6 @@ private fun SenderChoiceRow(
                 )
             }
         }
-        if (selected) Icon(Icons.Default.Check, contentDescription = "Selected")
+        if (selected) Icon(Icons.Default.Check, contentDescription = safeStringResource(Res.string.selected))
     }
 }

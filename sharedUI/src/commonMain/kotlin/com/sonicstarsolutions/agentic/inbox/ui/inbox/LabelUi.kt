@@ -40,10 +40,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.action_apply
+import agentic_inbox.sharedui.generated.resources.action_cancel
+import agentic_inbox.sharedui.generated.resources.action_delete
+import agentic_inbox.sharedui.generated.resources.action_edit
+import agentic_inbox.sharedui.generated.resources.action_save
+import agentic_inbox.sharedui.generated.resources.inbox_delete_label_message
+import agentic_inbox.sharedui.generated.resources.inbox_delete_label_title
+import agentic_inbox.sharedui.generated.resources.inbox_edit_label_title
+import agentic_inbox.sharedui.generated.resources.inbox_label_name_label
+import agentic_inbox.sharedui.generated.resources.inbox_label_options
+import agentic_inbox.sharedui.generated.resources.inbox_label_picker_empty
+import agentic_inbox.sharedui.generated.resources.inbox_label_picker_title
+import agentic_inbox.sharedui.generated.resources.inbox_label_section
+import agentic_inbox.sharedui.generated.resources.inbox_new_label
+import agentic_inbox.sharedui.generated.resources.label_color_selected
 import com.sonicstarsolutions.agentic.inbox.domain.model.Label
 import com.sonicstarsolutions.agentic.inbox.domain.model.LabelColors
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
+import com.sonicstarsolutions.agentic.inbox.ui.asStringOrNull
 import com.sonicstarsolutions.agentic.inbox.ui.components.LabelChip
+import com.sonicstarsolutions.agentic.inbox.ui.components.labelColorDisplayName
 import com.sonicstarsolutions.agentic.inbox.ui.components.labelColorPair
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
 
 /** The drawer's "Labels" block: one row per label plus "New label". */
 @Composable
@@ -57,7 +77,7 @@ internal fun LabelDrawerSection(
 ) {
     if (labels.isNotEmpty()) {
         Text(
-            text = "Labels",
+            text = safeStringResource(Res.string.inbox_label_section),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 4.dp),
@@ -74,7 +94,7 @@ internal fun LabelDrawerSection(
     }
     NavigationDrawerItem(
         icon = { Icon(Icons.Default.Add, contentDescription = null) },
-        label = { Text("New label") },
+        label = { Text(safeStringResource(Res.string.inbox_new_label)) },
         selected = false,
         onClick = onCreateLabel,
         modifier = Modifier.padding(horizontal = 12.dp),
@@ -107,13 +127,19 @@ private fun LabelDrawerItem(
                     IconButton(onClick = { showMenu = true }) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
-                            contentDescription = "Label options",
+                            contentDescription = safeStringResource(Res.string.inbox_label_options),
                             modifier = Modifier.size(18.dp),
                         )
                     }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        DropdownMenuItem(text = { Text("Edit") }, onClick = { showMenu = false; onEdit() })
-                        DropdownMenuItem(text = { Text("Delete") }, onClick = { showMenu = false; onDelete() })
+                        DropdownMenuItem(
+                            text = { Text(safeStringResource(Res.string.action_edit)) },
+                            onClick = { showMenu = false; onEdit() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(safeStringResource(Res.string.action_delete)) },
+                            onClick = { showMenu = false; onDelete() },
+                        )
                     }
                 }
             }
@@ -141,29 +167,36 @@ internal fun LabelDot(color: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun LabelEditorDialog(
     initial: Label?,
-    errorMessage: String?,
+    errorMessage: UiMessage?,
     onDismiss: () -> Unit,
     onSave: (name: String, color: String) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
     var color by rememberSaveable { mutableStateOf(initial?.color ?: LabelColors.DEFAULT) }
+    val errorText = errorMessage.asStringOrNull()
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "New label" else "Edit label") },
+        title = {
+            Text(
+                safeStringResource(
+                    if (initial == null) Res.string.inbox_new_label else Res.string.inbox_edit_label_title,
+                ),
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Label name") },
+                    label = { Text(safeStringResource(Res.string.inbox_label_name_label)) },
                     singleLine = true,
                     isError = errorMessage != null,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (errorMessage != null) {
+                if (errorText != null) {
                     Text(
-                        text = errorMessage,
+                        text = errorText,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -172,9 +205,11 @@ internal fun LabelEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name, color) }, enabled = name.isNotBlank()) { Text("Save") }
+            TextButton(onClick = { onSave(name, color) }, enabled = name.isNotBlank()) {
+                Text(safeStringResource(Res.string.action_save))
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(safeStringResource(Res.string.action_cancel)) } },
     )
 }
 
@@ -200,7 +235,10 @@ private fun ColorPicker(selected: String, onSelected: (String) -> Unit) {
                             if (name == selected) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = "$name (selected)",
+                                    contentDescription = safeStringResource(
+                                        Res.string.label_color_selected,
+                                        labelColorDisplayName(name),
+                                    ),
                                     tint = content,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -217,12 +255,12 @@ private fun ColorPicker(selected: String, onSelected: (String) -> Unit) {
 internal fun DeleteLabelDialog(labelName: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Delete label") },
-        text = { Text("“$labelName” will be removed from every message. The messages themselves stay.") },
+        title = { Text(safeStringResource(Res.string.inbox_delete_label_title)) },
+        text = { Text(safeStringResource(Res.string.inbox_delete_label_message, labelName)) },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            TextButton(onClick = onConfirm) { Text(safeStringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(safeStringResource(Res.string.action_cancel)) } },
     )
 }
 
@@ -242,10 +280,10 @@ internal fun LabelPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Label as") },
+        title = { Text(safeStringResource(Res.string.inbox_label_picker_title)) },
         text = {
             if (labels.isEmpty()) {
-                Text("No labels yet. Create one from the menu first.")
+                Text(safeStringResource(Res.string.inbox_label_picker_empty))
             } else {
                 LazyColumn {
                     items(labels, key = { it.id }) { label ->
@@ -273,9 +311,11 @@ internal fun LabelPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onApply(labelChanges(start, current)) }, enabled = labels.isNotEmpty()) { Text("Apply") }
+            TextButton(onClick = { onApply(labelChanges(start, current)) }, enabled = labels.isNotEmpty()) {
+                Text(safeStringResource(Res.string.action_apply))
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(safeStringResource(Res.string.action_cancel)) } },
     )
 }
 

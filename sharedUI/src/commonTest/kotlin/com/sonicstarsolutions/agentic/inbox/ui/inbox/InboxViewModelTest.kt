@@ -1,5 +1,12 @@
 package com.sonicstarsolutions.agentic.inbox.ui.inbox
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.failed_to_update_emails
+import agentic_inbox.sharedui.generated.resources.inbox_folder_error_required
+import agentic_inbox.sharedui.generated.resources.inbox_folder_error_system_delete
+import agentic_inbox.sharedui.generated.resources.inbox_folder_error_system_rename
+import agentic_inbox.sharedui.generated.resources.inbox_label_name_required
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.model.BulkAction
 import com.sonicstarsolutions.agentic.inbox.domain.model.BulkOutcome
 import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
@@ -399,7 +406,7 @@ class InboxViewModelTest {
         advanceUntilIdle()
 
         assertFalse(viewModel.state.value.refreshing)
-        assertEquals("sqlite locked", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("sqlite locked"), viewModel.state.value.errorMessage)
         assertTrue(repository.calls.none { it.folder == SystemFolders.OUTBOX })
     }
 
@@ -430,7 +437,7 @@ class InboxViewModelTest {
         viewModel.retryOutbox(viewModel.state.value.outbox.single())
         advanceUntilIdle()
 
-        assertEquals("offline", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("offline"), viewModel.state.value.errorMessage)
     }
 
     @Test
@@ -445,9 +452,8 @@ class InboxViewModelTest {
         viewModel.retryOutbox(viewModel.state.value.outbox.single())
         advanceUntilIdle()
 
-        val message = viewModel.state.value.errorMessage
-        assertNotNull(message)
-        assertTrue(message.startsWith("Retry available in ") && message.endsWith(" seconds"))
+        val message = assertNotNull(viewModel.state.value.errorMessage) as UiMessage.Text
+        assertTrue(message.value.startsWith("Retry available in ") && message.value.endsWith(" seconds"))
         assertTrue(repository.sendCalls.isEmpty())
     }
 
@@ -463,7 +469,7 @@ class InboxViewModelTest {
         viewModel.retryOutbox(viewModel.state.value.outbox.single())
         advanceUntilIdle()
 
-        assertEquals("sqlite locked", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("sqlite locked"), viewModel.state.value.errorMessage)
         assertTrue(repository.sendCalls.isEmpty())
     }
 
@@ -479,7 +485,7 @@ class InboxViewModelTest {
         viewModel.deleteOutbox(viewModel.state.value.outbox.single())
         advanceUntilIdle()
 
-        assertEquals("sqlite full", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("sqlite full"), viewModel.state.value.errorMessage)
     }
 
     @Test
@@ -534,7 +540,7 @@ class InboxViewModelTest {
         val viewModel = buildViewModel(repository)
 
         assertFalse(viewModel.state.value.loading)
-        assertEquals("server down", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("server down"), viewModel.state.value.errorMessage)
         assertTrue(viewModel.state.value.emails.isEmpty())
     }
 
@@ -685,7 +691,7 @@ class InboxViewModelTest {
         viewModel.createFolder("   ")
 
         assertTrue(folderRepository.createCalls.isEmpty())
-        assertEquals("Folder name is required.", viewModel.state.value.folderActionError)
+        assertEquals(UiMessage.Resource(Res.string.inbox_folder_error_required), viewModel.state.value.folderActionError)
     }
 
     @Test
@@ -696,7 +702,7 @@ class InboxViewModelTest {
 
         viewModel.createFolder("Work")
 
-        assertEquals("name taken", viewModel.state.value.folderActionError)
+        assertEquals(UiMessage.Text("name taken"), viewModel.state.value.folderActionError)
         assertFalse(viewModel.state.value.folderCreated)
         assertFalse(viewModel.state.value.creatingFolder)
     }
@@ -774,7 +780,7 @@ class InboxViewModelTest {
         viewModel.renameFolder(workFolder, "   ")
 
         assertTrue(folderRepository.renameCalls.isEmpty())
-        assertEquals("Folder name is required.", viewModel.state.value.folderActionError)
+        assertEquals(UiMessage.Resource(Res.string.inbox_folder_error_required), viewModel.state.value.folderActionError)
     }
 
     @Test
@@ -787,7 +793,7 @@ class InboxViewModelTest {
         viewModel.renameFolder(inboxFolder, "My Inbox")
 
         assertTrue(folderRepository.renameCalls.isEmpty())
-        assertEquals("System folders can't be renamed.", viewModel.state.value.folderActionError)
+        assertEquals(UiMessage.Resource(Res.string.inbox_folder_error_system_rename), viewModel.state.value.folderActionError)
     }
 
     @Test
@@ -801,7 +807,7 @@ class InboxViewModelTest {
 
         viewModel.renameFolder(workFolder, "Projects")
 
-        assertEquals("name taken", viewModel.state.value.folderActionError)
+        assertEquals(UiMessage.Text("name taken"), viewModel.state.value.folderActionError)
         assertFalse(viewModel.state.value.folderRenamed)
         assertFalse(viewModel.state.value.renamingFolder)
     }
@@ -879,7 +885,7 @@ class InboxViewModelTest {
         viewModel.deleteFolder(inboxFolder)
 
         assertTrue(folderRepository.deleteCalls.isEmpty())
-        assertEquals("System folders can't be deleted.", viewModel.state.value.folderActionError)
+        assertEquals(UiMessage.Resource(Res.string.inbox_folder_error_system_delete), viewModel.state.value.folderActionError)
     }
 
     @Test
@@ -893,7 +899,7 @@ class InboxViewModelTest {
 
         viewModel.deleteFolder(workFolder)
 
-        assertEquals("in use", viewModel.state.value.folderActionError)
+        assertEquals(UiMessage.Text("in use"), viewModel.state.value.folderActionError)
         assertTrue(viewModel.state.value.folders.contains(workFolder))
         assertFalse(viewModel.state.value.folderDeleted)
         assertFalse(viewModel.state.value.deletingFolder)
@@ -960,7 +966,7 @@ class InboxViewModelTest {
         viewModel.toggleStarred(viewModel.state.value.emails.single())
 
         assertFalse(viewModel.state.value.emails.single().starred)
-        assertEquals("offline", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("offline"), viewModel.state.value.errorMessage)
     }
 
     @Test
@@ -996,7 +1002,7 @@ class InboxViewModelTest {
 
         assertEquals(listOf(summary("e1"), summary("e2")), viewModel.state.value.emails)
         assertEquals(2, viewModel.state.value.totalCount)
-        assertEquals("offline", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("offline"), viewModel.state.value.errorMessage)
     }
 
     @Test
@@ -1205,7 +1211,7 @@ class InboxViewModelTest {
 
         assertEquals(listOf(summary("e1"), summary("e2")), viewModel.state.value.emails)
         assertEquals(2, viewModel.state.value.totalCount)
-        assertEquals("offline", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Text("offline"), viewModel.state.value.errorMessage)
     }
 
     @Test
@@ -1298,7 +1304,7 @@ class InboxViewModelTest {
 
         assertEquals(listOf(summary("e1"), summary("e2")), viewModel.state.value.emails)
         assertEquals(2, viewModel.state.value.totalCount)
-        assertEquals("Failed to update 2 email(s)", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Plural(Res.plurals.failed_to_update_emails, 2, listOf(2)), viewModel.state.value.errorMessage)
         assertFalse(viewModel.state.value.selectionMode)
     }
 
@@ -1314,7 +1320,7 @@ class InboxViewModelTest {
 
         assertEquals(listOf(summary("e2")), viewModel.state.value.emails)
         assertEquals(1, viewModel.state.value.totalCount)
-        assertEquals("Failed to update 1 email(s)", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Plural(Res.plurals.failed_to_update_emails, 1, listOf(1)), viewModel.state.value.errorMessage)
     }
 
     @Test
@@ -1451,7 +1457,7 @@ class InboxViewModelTest {
         viewModel.createLabel("   ", "teal")
 
         assertTrue(labels.createCalls.isEmpty())
-        assertEquals("Label name is required.", viewModel.state.value.labelActionError)
+        assertEquals(UiMessage.Resource(Res.string.inbox_label_name_required), viewModel.state.value.labelActionError)
     }
 
     @Test
@@ -1461,7 +1467,7 @@ class InboxViewModelTest {
 
         viewModel.createLabel("Work", "blue")
 
-        assertEquals("A label with this name already exists", viewModel.state.value.labelActionError)
+        assertEquals(UiMessage.Text("A label with this name already exists"), viewModel.state.value.labelActionError)
         assertFalse(viewModel.state.value.labelSaved)
         assertTrue(viewModel.state.value.labels.isEmpty())
     }
@@ -1512,7 +1518,7 @@ class InboxViewModelTest {
         viewModel.deleteLabel(work)
 
         assertEquals(listOf(work), viewModel.state.value.labels)
-        assertEquals("offline", viewModel.state.value.labelActionError)
+        assertEquals(UiMessage.Text("offline"), viewModel.state.value.labelActionError)
     }
 
     // --- applying labels to a selection ----------------------------------------------------
@@ -1569,7 +1575,7 @@ class InboxViewModelTest {
         viewModel.applyLabelChanges(mapOf("work" to true))
 
         assertTrue(viewModel.state.value.emails.single().labels.isEmpty())
-        assertEquals("Failed to update 1 email(s)", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Plural(Res.plurals.failed_to_update_emails, 1, listOf(1)), viewModel.state.value.errorMessage)
     }
 
     @Test
@@ -2181,7 +2187,7 @@ class InboxViewModelTest {
         viewModel.batchArchive()
 
         assertEquals(listOf("b1"), viewModel.state.value.emails.map { it.id })
-        assertEquals("Failed to update 1 email(s)", viewModel.state.value.errorMessage)
+        assertEquals(UiMessage.Plural(Res.plurals.failed_to_update_emails, 1, listOf(1)), viewModel.state.value.errorMessage)
     }
 
     @Test

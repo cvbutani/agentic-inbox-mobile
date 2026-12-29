@@ -1,7 +1,10 @@
 package com.sonicstarsolutions.agentic.inbox.ui.mailbox.picker
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.mailbox_error_fields_required
 import com.sonicstarsolutions.agentic.inbox.data.repository.NewMailStateRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CreateMailboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.DeleteMailboxUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetAllowedDomainsUseCase
@@ -105,7 +108,7 @@ class MailboxPickerViewModelTest {
 
         val state = viewModel.awaitLoaded()
 
-        assertEquals("server down", state.errorMessage)
+        assertEquals(UiMessage.Text("server down"), state.errorMessage)
         assertTrue(state.mailboxes.isEmpty())
     }
 
@@ -146,7 +149,7 @@ class MailboxPickerViewModelTest {
         viewModel.createMailbox("   ", "Sales")
 
         assertTrue(mailboxRepository.createCalls.isEmpty())
-        assertEquals("Name and email are required.", viewModel.state.value.createMailboxError)
+        assertEquals(UiMessage.Resource(Res.string.mailbox_error_fields_required), viewModel.state.value.createMailboxError)
     }
 
     @Test
@@ -157,7 +160,7 @@ class MailboxPickerViewModelTest {
 
         viewModel.createMailbox("sales@example.dev", "Sales")
 
-        assertEquals("address taken", viewModel.state.value.createMailboxError)
+        assertEquals(UiMessage.Text("address taken"), viewModel.state.value.createMailboxError)
         assertFalse(viewModel.state.value.mailboxCreated)
         assertFalse(viewModel.state.value.creatingMailbox)
     }
@@ -240,7 +243,7 @@ class MailboxPickerViewModelTest {
 
         viewModel.deleteMailbox("mb1")
 
-        assertEquals("in use", viewModel.state.value.deleteMailboxError)
+        assertEquals(UiMessage.Text("in use"), viewModel.state.value.deleteMailboxError)
         assertEquals(mailboxes, viewModel.state.value.mailboxes)
         assertFalse(viewModel.state.value.mailboxDeleted)
         assertFalse(viewModel.state.value.deletingMailbox)

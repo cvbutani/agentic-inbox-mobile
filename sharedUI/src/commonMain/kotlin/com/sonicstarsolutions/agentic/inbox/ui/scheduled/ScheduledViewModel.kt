@@ -2,7 +2,13 @@ package com.sonicstarsolutions.agentic.inbox.ui.scheduled
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.scheduled_cancel_failed
+import agentic_inbox.sharedui.generated.resources.scheduled_cancelled
+import agentic_inbox.sharedui.generated.resources.scheduled_load_error
 import com.sonicstarsolutions.agentic.inbox.domain.model.ScheduledEmail
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
+import com.sonicstarsolutions.agentic.inbox.ui.toUiMessage
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.CancelScheduledEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetScheduledEmailsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveLiveUpdatesUseCase
@@ -18,11 +24,11 @@ import kotlinx.coroutines.launch
 
 data class ScheduledUiState(
     val loading: Boolean = true,
-    /** Set when the first load failed — replaces the screen with an error and Retry. */
-    val loadError: String? = null,
+    /** Set when the first load failed - replaces the screen with an error and Retry. */
+    val loadError: UiMessage? = null,
     val items: List<ScheduledEmail> = emptyList(),
     /** One glanceable snackbar line: a cancel's result or a refresh failure. */
-    val message: String? = null,
+    val message: UiMessage? = null,
 )
 
 /** The messages waiting on the server to be sent later, with the ability to cancel each. */
@@ -53,7 +59,7 @@ class ScheduledViewModel(
             getScheduled(mailboxId)
                 .onSuccess { list -> _state.update { it.copy(loading = false, loadError = null, items = list) } }
                 .onFailure { t ->
-                    val text = t.message ?: t::class.simpleName ?: "Couldn't load scheduled messages"
+                    val text = t.toUiMessage(Res.string.scheduled_load_error)
                     // With rows already on screen a failed refresh is only worth a snackbar.
                     _state.update { if (it.items.isEmpty()) it.copy(loading = false, loadError = text) else it.copy(loading = false, message = text) }
                 }
@@ -64,10 +70,15 @@ class ScheduledViewModel(
         viewModelScope.launch {
             cancelScheduled(mailboxId, item.id)
                 .onSuccess {
-                    _state.update { it.copy(items = it.items.filterNot { row -> row.id == item.id }, message = "Scheduled message cancelled") }
+                    _state.update {
+                        it.copy(
+                            items = it.items.filterNot { row -> row.id == item.id },
+                            message = UiMessage.Resource(Res.string.scheduled_cancelled),
+                        )
+                    }
                 }
                 .onFailure { t ->
-                    _state.update { it.copy(message = t.message ?: t::class.simpleName ?: "Couldn't cancel") }
+                    _state.update { it.copy(message = t.toUiMessage(Res.string.scheduled_cancel_failed)) }
                     // Usually because it just started sending — show where it really stands.
                     load()
                 }

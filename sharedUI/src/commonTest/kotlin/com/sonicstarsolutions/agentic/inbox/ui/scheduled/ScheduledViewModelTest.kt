@@ -1,5 +1,7 @@
 package com.sonicstarsolutions.agentic.inbox.ui.scheduled
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.scheduled_cancelled
 import com.sonicstarsolutions.agentic.inbox.domain.model.ScheduleKind
 import com.sonicstarsolutions.agentic.inbox.domain.model.ScheduledEmail
 import com.sonicstarsolutions.agentic.inbox.domain.model.ScheduledStatus
@@ -7,6 +9,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.CancelScheduledEmailU
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.GetScheduledEmailsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveLiveUpdatesUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.model.LiveScope
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeLiveUpdates
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -74,7 +77,7 @@ class ScheduledViewModelTest {
     fun `a failed load shows the error and retry loads again`() = runTest {
         val repository = FakeScheduleRepository(scheduledResult = Result.failure(RuntimeException("offline")))
         val viewModel = buildViewModel(repository)
-        assertEquals("offline", viewModel.state.value.loadError)
+        assertEquals(UiMessage.Text("offline"), viewModel.state.value.loadError)
 
         repository.scheduledResult = Result.success(listOf(item("a")))
         viewModel.retry()
@@ -93,7 +96,7 @@ class ScheduledViewModelTest {
 
         assertEquals(listOf("a"), repository.cancelCalls)
         assertEquals(listOf("b"), viewModel.state.value.items.map { it.id })
-        assertEquals("Scheduled message cancelled", viewModel.state.value.message)
+        assertEquals(UiMessage.Resource(Res.string.scheduled_cancelled), viewModel.state.value.message)
     }
 
     @Test
@@ -109,7 +112,7 @@ class ScheduledViewModelTest {
         viewModel.cancel(item("a"))
         advanceUntilIdle()
 
-        assertEquals("Not found, or already sending", viewModel.state.value.message)
+        assertEquals(UiMessage.Text("Not found, or already sending"), viewModel.state.value.message)
         assertEquals(ScheduledStatus.SENDING, viewModel.state.value.items.single().status)
     }
 

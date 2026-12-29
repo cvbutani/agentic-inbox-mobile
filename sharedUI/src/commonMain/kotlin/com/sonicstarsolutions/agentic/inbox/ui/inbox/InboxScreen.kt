@@ -111,7 +111,61 @@ import com.sonicstarsolutions.agentic.inbox.ui.components.SkeletonEmailRow
 import com.sonicstarsolutions.agentic.inbox.ui.components.StatusPane
 import com.sonicstarsolutions.agentic.inbox.ui.components.TopBarWithBand
 import com.sonicstarsolutions.agentic.inbox.ui.components.folderIcon
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.action_archive
+import agentic_inbox.sharedui.generated.resources.action_cancel
+import agentic_inbox.sharedui.generated.resources.action_clear_filters
+import agentic_inbox.sharedui.generated.resources.action_clear_selection
+import agentic_inbox.sharedui.generated.resources.action_compose
+import agentic_inbox.sharedui.generated.resources.action_create
+import agentic_inbox.sharedui.generated.resources.action_delete
+import agentic_inbox.sharedui.generated.resources.action_discard
+import agentic_inbox.sharedui.generated.resources.action_keep
+import agentic_inbox.sharedui.generated.resources.action_mark_as_read
+import agentic_inbox.sharedui.generated.resources.action_mark_as_unread
+import agentic_inbox.sharedui.generated.resources.action_menu
+import agentic_inbox.sharedui.generated.resources.action_more_actions
+import agentic_inbox.sharedui.generated.resources.action_rename
+import agentic_inbox.sharedui.generated.resources.action_retry
+import agentic_inbox.sharedui.generated.resources.action_search
+import agentic_inbox.sharedui.generated.resources.action_select_all
+import agentic_inbox.sharedui.generated.resources.action_undo
+import agentic_inbox.sharedui.generated.resources.all_inboxes
+import agentic_inbox.sharedui.generated.resources.delete_emails_message
+import agentic_inbox.sharedui.generated.resources.delete_emails_title
+import agentic_inbox.sharedui.generated.resources.discard_draft_message
+import agentic_inbox.sharedui.generated.resources.discard_draft_title
+import agentic_inbox.sharedui.generated.resources.inbox_delete_conversation_message
+import agentic_inbox.sharedui.generated.resources.inbox_delete_email_message
+import agentic_inbox.sharedui.generated.resources.inbox_delete_folder_message
+import agentic_inbox.sharedui.generated.resources.inbox_delete_folder_title
+import agentic_inbox.sharedui.generated.resources.inbox_draft_no_recipient
+import agentic_inbox.sharedui.generated.resources.inbox_draft_no_subject
+import agentic_inbox.sharedui.generated.resources.inbox_empty_detail
+import agentic_inbox.sharedui.generated.resources.inbox_empty_detail_import
+import agentic_inbox.sharedui.generated.resources.inbox_empty_filtered_detail
+import agentic_inbox.sharedui.generated.resources.inbox_empty_filtered_title
+import agentic_inbox.sharedui.generated.resources.inbox_empty_title
+import agentic_inbox.sharedui.generated.resources.import_mail
+import agentic_inbox.sharedui.generated.resources.inbox_error_load
+import agentic_inbox.sharedui.generated.resources.inbox_folder_name_label
+import agentic_inbox.sharedui.generated.resources.inbox_folder_options
+import agentic_inbox.sharedui.generated.resources.inbox_folder_section
+import agentic_inbox.sharedui.generated.resources.inbox_label_as
+import agentic_inbox.sharedui.generated.resources.inbox_new_folder
+import agentic_inbox.sharedui.generated.resources.inbox_rename_folder_title
+import agentic_inbox.sharedui.generated.resources.inbox_scheduled
+import agentic_inbox.sharedui.generated.resources.inbox_snackbar_archived
+import agentic_inbox.sharedui.generated.resources.inbox_snackbar_deleted
+import agentic_inbox.sharedui.generated.resources.inbox_switch_mailbox
+import agentic_inbox.sharedui.generated.resources.selected_count
+import agentic_inbox.sharedui.generated.resources.settings_title
 import com.sonicstarsolutions.agentic.inbox.theme.ListRowDimens
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
+import com.sonicstarsolutions.agentic.inbox.ui.asStringOrNull
+import com.sonicstarsolutions.agentic.inbox.ui.folderDisplayName
+import com.sonicstarsolutions.agentic.inbox.ui.rememberDayLabels
+import com.sonicstarsolutions.agentic.inbox.ui.rememberTimeFormatLabels
 import com.sonicstarsolutions.agentic.inbox.util.EmailDayGrouper
 import com.sonicstarsolutions.agentic.inbox.util.EmailTimeFormatter
 import com.sonicstarsolutions.agentic.inbox.util.InfiniteScrollUtils
@@ -122,6 +176,8 @@ import kotlinx.datetime.TimeZone
 import kotlin.time.Clock
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
+import com.sonicstarsolutions.agentic.inbox.ui.safePluralStringResource
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -158,12 +214,26 @@ fun InboxScreen(
     // Grouped here, not in the composable tree: remembered on the list, with "today" read once
     // per list change. The grouper is pure and unit-tested.
     val timeZone = remember { TimeZone.currentSystemDefault() }
-    val dayGroups = remember(state.emails, state.unreadOnly, state.labelFilter) {
+    val dayLabels = rememberDayLabels()
+    val dayGroups = remember(state.emails, state.unreadOnly, state.labelFilter, dayLabels) {
         EmailDayGrouper.group(
             items = state.visibleEmails,
             instantOf = { EmailDayGrouper.instantOrEpoch(it.date) },
             now = Clock.System.now(),
             zone = timeZone,
+            labels = dayLabels,
+        )
+    }
+    val currentFolderName = state.currentLabel?.name ?: folderDisplayName(state.currentFolder)
+    val undoLabel = safeStringResource(Res.string.action_undo)
+    val pendingDelete = state.pendingDelete
+    val pendingDeleteMessage = if (pendingDelete == null) {
+        null
+    } else {
+        val subject = pendingDelete.email.subject.let { if (it.length > 30) it.take(30) + "…" else it }
+        safeStringResource(
+            if (pendingDelete.archive) Res.string.inbox_snackbar_archived else Res.string.inbox_snackbar_deleted,
+            subject,
         )
     }
 
@@ -185,11 +255,10 @@ fun InboxScreen(
     // it fades can't arrive after the delete has already gone.
     LaunchedEffect(state.pendingDelete) {
         val pending = state.pendingDelete ?: return@LaunchedEffect
-        // Truncated so the snackbar stays one glanceable line even for long subjects.
-        val subject = pending.email.subject.let { if (it.length > 30) it.take(30) + "…" else it }
+        val message = pendingDeleteMessage ?: return@LaunchedEffect
         val result = snackbarHostState.showSnackbar(
-            message = "${if (pending.archive) "Archived" else "Deleted"} \"$subject\"",
-            actionLabel = "Undo",
+            message = message,
+            actionLabel = undoLabel,
             withDismissAction = false,
             duration = SnackbarDuration.Short,
         )
@@ -315,8 +384,8 @@ fun InboxScreen(
     draftToDelete?.let { draft ->
         AlertDialog(
             onDismissRequest = { draftToDelete = null },
-            title = { Text("Discard draft") },
-            text = { Text("This draft will be deleted. This can't be undone.") },
+            title = { Text(safeStringResource(Res.string.discard_draft_title)) },
+            text = { Text(safeStringResource(Res.string.discard_draft_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -324,11 +393,11 @@ fun InboxScreen(
                         draftToDelete = null
                     },
                 ) {
-                    Text("Discard", color = MaterialTheme.colorScheme.error)
+                    Text(safeStringResource(Res.string.action_discard), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { draftToDelete = null }) { Text("Keep") }
+                TextButton(onClick = { draftToDelete = null }) { Text(safeStringResource(Res.string.action_keep)) }
             },
         )
     }
@@ -347,14 +416,17 @@ fun InboxScreen(
     }
 
     state.confirmingDelete?.let { email ->
+        val deleteMessage = safeStringResource(
+            if (email.isConversation && state.currentLabel == null) {
+                Res.string.inbox_delete_conversation_message
+            } else {
+                Res.string.inbox_delete_email_message
+            },
+        )
         ConfirmDeleteEmailsDialog(
             count = 1,
             // Not "can't be undone": the Undo snackbar follows this dialog.
-            message = if (email.isConversation && state.currentLabel == null) {
-                "This whole conversation will be permanently deleted."
-            } else {
-                "This email will be permanently deleted."
-            },
+            message = deleteMessage,
             onDismiss = viewModel::cancelDelete,
             onConfirm = viewModel::confirmDelete,
         )
@@ -465,21 +537,21 @@ fun InboxScreen(
                     TopAppBar(
                         title = {
                             Text(
-                                text = state.currentLabel?.name ?: state.currentFolder.name,
+                                text = currentFolderName,
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         },
                         navigationIcon = {
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                Icon(Icons.Default.Menu, contentDescription = "Menu")
+                                Icon(Icons.Default.Menu, contentDescription = safeStringResource(Res.string.action_menu))
                             }
                         },
                         actions = {
                             IconButton(onClick = onSearch) {
                                 Icon(
                                     imageVector = Icons.Default.Search,
-                                    contentDescription = "Search",
+                                    contentDescription = safeStringResource(Res.string.action_search),
                                     tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
@@ -501,7 +573,7 @@ fun InboxScreen(
                     ExtendedFloatingActionButton(
                         onClick = onComposeNew,
                         icon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                        text = { Text("Compose") },
+                        text = { Text(safeStringResource(Res.string.action_compose)) },
                     )
                 }
             },
@@ -547,20 +619,20 @@ fun InboxScreen(
 
                     state.errorMessage != null && state.emails.isEmpty() -> StatusPane(
                         icon = Icons.Default.ErrorOutline,
-                        title = "Couldn't load ${state.currentLabel?.name ?: state.currentFolder.name}",
-                        detail = state.errorMessage,
+                        title = safeStringResource(Res.string.inbox_error_load, currentFolderName),
+                        detail = state.errorMessage.asStringOrNull(),
                         action = {
-                            Button(onClick = { viewModel.onRefresh() }) { Text("Retry") }
+                            Button(onClick = { viewModel.onRefresh() }) { Text(safeStringResource(Res.string.action_retry)) }
                         },
                     )
 
                     state.filtering && state.visibleEmails.isEmpty() && visibleDrafts.isEmpty() && !state.loading -> StatusPane(
                         icon = Icons.Default.Inbox,
-                        title = "No matching emails",
-                        detail = "Nothing loaded in ${state.currentFolder.name} fits the filters",
+                        title = safeStringResource(Res.string.inbox_empty_filtered_title),
+                        detail = safeStringResource(Res.string.inbox_empty_filtered_detail, folderDisplayName(state.currentFolder)),
                         action = {
                             TextButton(onClick = { viewModel.setUnreadOnly(false); viewModel.setLabelFilter(null) }) {
-                                Text("Clear filters")
+                                Text(safeStringResource(Res.string.action_clear_filters))
                             }
                         },
                     )
@@ -572,15 +644,15 @@ fun InboxScreen(
                             mailboxId.isNotBlank()
                         StatusPane(
                             icon = Icons.Default.Inbox,
-                            title = "No emails in ${state.currentLabel?.name ?: state.currentFolder.name}",
-                            detail = if (showImportHint) {
-                                "Pull down to refresh, or import mail from another provider"
-                            } else {
-                                "Pull down to refresh"
-                            },
+                            title = safeStringResource(Res.string.inbox_empty_title, currentFolderName),
+                            detail = safeStringResource(
+                                if (showImportHint) Res.string.inbox_empty_detail_import else Res.string.inbox_empty_detail,
+                            ),
                             action = if (showImportHint) {
                                 {
-                                    TextButton(onClick = onOpenImport) { Text("Import mail") }
+                                    TextButton(onClick = onOpenImport) {
+                                        Text(safeStringResource(Res.string.import_mail))
+                                    }
                                 }
                             } else {
                                 null
@@ -689,7 +761,8 @@ private fun SwipeableEmailRow(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
-        val timeText = remember(email.date) { EmailTimeFormatter.formatClock(email.date) }
+        val timeLabels = rememberTimeFormatLabels()
+        val timeText = remember(email.date, timeLabels) { EmailTimeFormatter.formatClock(email.date, labels = timeLabels) }
         val emailItem: @Composable () -> Unit = {
             EmailListItem(
                 email = email,
@@ -773,46 +846,46 @@ private fun SelectionTopAppBar(
     onDelete: () -> Unit,
 ) {
     TopAppBar(
-        title = { Text("$selectedCount selected") },
+        title = { Text(safePluralStringResource(Res.plurals.selected_count, selectedCount, selectedCount)) },
         navigationIcon = {
             IconButton(onClick = onClose) {
-                Icon(Icons.Default.Close, contentDescription = "Clear selection")
+                Icon(Icons.Default.Close, contentDescription = safeStringResource(Res.string.action_clear_selection))
             }
         },
         actions = {
             // Archive, Delete, overflow: the overflow's labels explain the rest.
             IconButton(onClick = onArchive) {
-                Icon(Icons.Default.Archive, contentDescription = "Archive")
+                Icon(Icons.Default.Archive, contentDescription = safeStringResource(Res.string.action_archive))
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete")
+                Icon(Icons.Default.Delete, contentDescription = safeStringResource(Res.string.action_delete))
             }
             var showMenu by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { showMenu = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "More actions")
+                    Icon(Icons.Default.MoreVert, contentDescription = safeStringResource(Res.string.action_more_actions))
                 }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     DropdownMenuItem(
                         leadingIcon = { Icon(Icons.Default.SelectAll, contentDescription = null) },
-                        text = { Text("Select all") },
+                        text = { Text(safeStringResource(Res.string.action_select_all)) },
                         onClick = { showMenu = false; onSelectAll() },
                     )
                     if (onLabel != null) {
                         DropdownMenuItem(
                             leadingIcon = { Icon(Icons.AutoMirrored.Filled.Label, contentDescription = null) },
-                            text = { Text("Label as…") },
+                            text = { Text(safeStringResource(Res.string.inbox_label_as)) },
                             onClick = { showMenu = false; onLabel() },
                         )
                     }
                     DropdownMenuItem(
                         leadingIcon = { Icon(Icons.Default.MarkEmailRead, contentDescription = null) },
-                        text = { Text("Mark as read") },
+                        text = { Text(safeStringResource(Res.string.action_mark_as_read)) },
                         onClick = { showMenu = false; onMarkRead() },
                     )
                     DropdownMenuItem(
                         leadingIcon = { Icon(Icons.Default.MarkEmailUnread, contentDescription = null) },
-                        text = { Text("Mark as unread") },
+                        text = { Text(safeStringResource(Res.string.action_mark_as_unread)) },
                         onClick = { showMenu = false; onMarkUnread() },
                     )
                 }
@@ -851,6 +924,7 @@ private fun FolderDrawerContent(
             // The mailbox header reuses InitialsAvatar so the drawer, inbox rows, and mailbox
             // picker all speak one identity language. Its avatar starts on the same 28dp edge as
             // the folder icons below it.
+            val drawerTitle = if (domain != null) safeStringResource(Res.string.all_inboxes) else mailboxName
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -860,13 +934,13 @@ private fun FolderDrawerContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 InitialsAvatar(
-                    name = mailboxName,
+                    name = drawerTitle,
                     modifier = Modifier.size(40.dp),
                 )
                 Column {
-                    Text(text = mailboxName, style = MaterialTheme.typography.titleMedium)
+                    Text(text = drawerTitle, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = domain ?: "Switch mailbox",
+                        text = domain ?: safeStringResource(Res.string.inbox_switch_mailbox),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -890,7 +964,7 @@ private fun FolderDrawerContent(
             if (domain != null) return@Column
             if (customFolders.isNotEmpty()) {
                 Text(
-                    text = "Folders",
+                    text = safeStringResource(Res.string.inbox_folder_section),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 4.dp),
@@ -908,7 +982,7 @@ private fun FolderDrawerContent(
 
             NavigationDrawerItem(
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                label = { Text("New folder") },
+                label = { Text(safeStringResource(Res.string.inbox_new_folder)) },
                 selected = false,
                 onClick = onCreateFolder,
                 modifier = Modifier.padding(horizontal = 12.dp),
@@ -927,7 +1001,7 @@ private fun FolderDrawerContent(
 
             NavigationDrawerItem(
                 icon = { Icon(Icons.Default.Schedule, contentDescription = null) },
-                label = { Text("Scheduled") },
+                label = { Text(safeStringResource(Res.string.inbox_scheduled)) },
                 selected = false,
                 onClick = onOpenScheduled,
                 modifier = Modifier.padding(horizontal = 12.dp),
@@ -935,7 +1009,7 @@ private fun FolderDrawerContent(
 
             NavigationDrawerItem(
                 icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                label = { Text("Settings") },
+                label = { Text(safeStringResource(Res.string.settings_title)) },
                 selected = false,
                 onClick = onOpenSettings,
                 modifier = Modifier.padding(horizontal = 12.dp),
@@ -956,7 +1030,7 @@ private fun FolderDrawerItem(
 
     NavigationDrawerItem(
         icon = { Icon(imageVector = folderIcon(folder), contentDescription = null) },
-        label = { Text(text = folder.name) },
+        label = { Text(text = folderDisplayName(folder)) },
         badge = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // A plain count, not a red Badge: unread mail is normal, not an alarm.
@@ -974,17 +1048,17 @@ private fun FolderDrawerItem(
                         IconButton(onClick = { showMenu = true }) {
                             Icon(
                                 imageVector = Icons.Default.MoreVert,
-                                contentDescription = "Folder options",
+                                contentDescription = safeStringResource(Res.string.inbox_folder_options),
                                 modifier = Modifier.size(18.dp),
                             )
                         }
                         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                             DropdownMenuItem(
-                                text = { Text("Rename") },
+                                text = { Text(safeStringResource(Res.string.action_rename)) },
                                 onClick = { showMenu = false; onRename?.invoke() },
                             )
                             DropdownMenuItem(
-                                text = { Text("Delete") },
+                                text = { Text(safeStringResource(Res.string.action_delete)) },
                                 onClick = { showMenu = false; onDelete?.invoke() },
                             )
                         }
@@ -1026,6 +1100,7 @@ private fun SwipeActionBackground(
         SwipeAction.ToggleStar -> if (email.starred) Icons.Default.StarBorder else Icons.Default.Star
         SwipeAction.None, null -> null
     }
+    val actionLabel = if (action != null) swipeActionLabel(action, email) else ""
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1033,7 +1108,7 @@ private fun SwipeActionBackground(
             .padding(horizontal = 24.dp),
         contentAlignment = alignment,
     ) {
-        if (action != null && icon != null) {
+        if (action != null && icon != null && actionLabel.isNotEmpty()) {
             // Icon and word together: the icon alone doesn't say whether a swipe archives or
             // trashes, and the word is what a screen reader announces for the revealed action.
             Row(
@@ -1042,7 +1117,7 @@ private fun SwipeActionBackground(
             ) {
                 Icon(imageVector = icon, contentDescription = null, tint = iconTint)
                 Text(
-                    text = action.labelFor(email),
+                    text = actionLabel,
                     style = MaterialTheme.typography.labelLarge,
                     color = iconTint,
                 )
@@ -1054,29 +1129,30 @@ private fun SwipeActionBackground(
 @Composable
 private fun CreateFolderDialog(
     creating: Boolean,
-    errorMessage: String?,
+    errorMessage: UiMessage?,
     onDismiss: () -> Unit,
     onCreate: (String) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
+    val errorText = errorMessage.asStringOrNull()
 
     AlertDialog(
         onDismissRequest = { if (!creating) onDismiss() },
-        title = { Text("New folder") },
+        title = { Text(safeStringResource(Res.string.inbox_new_folder)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Folder name") },
+                    label = { Text(safeStringResource(Res.string.inbox_folder_name_label)) },
                     singleLine = true,
                     enabled = !creating,
                     isError = errorMessage != null,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (errorMessage != null) {
+                if (errorText != null) {
                     Text(
-                        text = errorMessage,
+                        text = errorText,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -1091,12 +1167,12 @@ private fun CreateFolderDialog(
                 if (creating) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Create")
+                    Text(safeStringResource(Res.string.action_create))
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !creating) { Text("Cancel") }
+            TextButton(onClick = onDismiss, enabled = !creating) { Text(safeStringResource(Res.string.action_cancel)) }
         },
     )
 }
@@ -1105,29 +1181,30 @@ private fun CreateFolderDialog(
 private fun RenameFolderDialog(
     currentName: String,
     renaming: Boolean,
-    errorMessage: String?,
+    errorMessage: UiMessage?,
     onDismiss: () -> Unit,
     onRename: (String) -> Unit,
 ) {
     var name by rememberSaveable(currentName) { mutableStateOf(currentName) }
+    val errorText = errorMessage.asStringOrNull()
 
     AlertDialog(
         onDismissRequest = { if (!renaming) onDismiss() },
-        title = { Text("Rename folder") },
+        title = { Text(safeStringResource(Res.string.inbox_rename_folder_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Folder name") },
+                    label = { Text(safeStringResource(Res.string.inbox_folder_name_label)) },
                     singleLine = true,
                     enabled = !renaming,
                     isError = errorMessage != null,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (errorMessage != null) {
+                if (errorText != null) {
                     Text(
-                        text = errorMessage,
+                        text = errorText,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -1142,12 +1219,12 @@ private fun RenameFolderDialog(
                 if (renaming) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Rename")
+                    Text(safeStringResource(Res.string.action_rename))
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !renaming) { Text("Cancel") }
+            TextButton(onClick = onDismiss, enabled = !renaming) { Text(safeStringResource(Res.string.action_cancel)) }
         },
     )
 }
@@ -1298,13 +1375,13 @@ private fun DraftListItem(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = draft.subject.ifBlank { "(No subject)" },
+                text = draft.subject.ifBlank { safeStringResource(Res.string.inbox_draft_no_subject) },
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = draft.to.ifBlank { "(No recipient)" },
+                text = draft.to.ifBlank { safeStringResource(Res.string.inbox_draft_no_recipient) },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -1327,7 +1404,7 @@ private fun DraftListItem(
         IconButton(onClick = onDelete) {
             Icon(
                 imageVector = Icons.Default.DeleteOutline,
-                contentDescription = "Discard draft",
+                contentDescription = safeStringResource(Res.string.discard_draft_title),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -1339,23 +1416,24 @@ private fun ConfirmDeleteEmailsDialog(
     count: Int,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
-    message: String = if (count == 1) {
-        "This email will be deleted. This can't be undone."
-    } else {
-        "These $count emails will be deleted. This can't be undone."
-    },
+    message: String? = null,
 ) {
+    val body = if (message != null) {
+        message
+    } else {
+        safePluralStringResource(Res.plurals.delete_emails_message, count, count)
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (count == 1) "Delete email" else "Delete $count emails") },
-        text = { Text(message) },
+        title = { Text(safePluralStringResource(Res.plurals.delete_emails_title, count, count)) },
+        text = { Text(body) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("Delete", color = MaterialTheme.colorScheme.error)
+                Text(safeStringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(safeStringResource(Res.string.action_cancel)) }
         },
     )
 }
@@ -1364,19 +1442,20 @@ private fun ConfirmDeleteEmailsDialog(
 private fun DeleteFolderDialog(
     folderName: String,
     deleting: Boolean,
-    errorMessage: String?,
+    errorMessage: UiMessage?,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
+    val errorText = errorMessage.asStringOrNull()
     AlertDialog(
         onDismissRequest = { if (!deleting) onDismiss() },
-        title = { Text("Delete folder") },
+        title = { Text(safeStringResource(Res.string.inbox_delete_folder_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Delete \"$folderName\"? Emails in this folder won't be deleted.")
-                if (errorMessage != null) {
+                Text(safeStringResource(Res.string.inbox_delete_folder_message, folderName))
+                if (errorText != null) {
                     Text(
-                        text = errorMessage,
+                        text = errorText,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -1388,12 +1467,12 @@ private fun DeleteFolderDialog(
                 if (deleting) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text(safeStringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error)
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !deleting) { Text("Cancel") }
+            TextButton(onClick = onDismiss, enabled = !deleting) { Text(safeStringResource(Res.string.action_cancel)) }
         },
     )
 }

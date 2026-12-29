@@ -26,6 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.detail_no_message_detail
+import agentic_inbox.sharedui.generated.resources.detail_no_message_title
 import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailSummary
 import com.sonicstarsolutions.agentic.inbox.ui.WindowWidthClass
@@ -33,6 +36,7 @@ import com.sonicstarsolutions.agentic.inbox.ui.thread.ThreadScreen
 import com.sonicstarsolutions.agentic.inbox.ui.windowWidthClassFor
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
 
 
 /**
@@ -196,12 +200,12 @@ private fun NoMessageSelectedPane() {
                     modifier = Modifier.size(56.dp),
                 )
                 Text(
-                    text = "No message selected",
+                    text = safeStringResource(Res.string.detail_no_message_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "Pick a message from the list to read it here",
+                    text = safeStringResource(Res.string.detail_no_message_detail),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

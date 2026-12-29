@@ -68,8 +68,30 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.action_cancel
+import agentic_inbox.sharedui.generated.resources.action_create
+import agentic_inbox.sharedui.generated.resources.action_delete
+import agentic_inbox.sharedui.generated.resources.action_retry
+import agentic_inbox.sharedui.generated.resources.all_inboxes
+import agentic_inbox.sharedui.generated.resources.all_inboxes_open
+import agentic_inbox.sharedui.generated.resources.mailbox_address_label
+import agentic_inbox.sharedui.generated.resources.mailbox_count_on_domain
+import agentic_inbox.sharedui.generated.resources.mailbox_delete_message
+import agentic_inbox.sharedui.generated.resources.mailbox_delete_title
+import agentic_inbox.sharedui.generated.resources.mailbox_display_name_label
+import agentic_inbox.sharedui.generated.resources.mailbox_email_address_label
+import agentic_inbox.sharedui.generated.resources.mailbox_options
+import agentic_inbox.sharedui.generated.resources.mailbox_picker_empty_detail
+import agentic_inbox.sharedui.generated.resources.mailbox_picker_empty_title
+import agentic_inbox.sharedui.generated.resources.mailbox_picker_error_load
+import agentic_inbox.sharedui.generated.resources.mailbox_picker_new
+import agentic_inbox.sharedui.generated.resources.mailbox_picker_title
+import agentic_inbox.sharedui.generated.resources.settings_title
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
+import com.sonicstarsolutions.agentic.inbox.ui.asStringOrNull
 import com.sonicstarsolutions.agentic.inbox.domain.model.displayName
 import com.sonicstarsolutions.agentic.inbox.theme.ListRowDimens
 import com.sonicstarsolutions.agentic.inbox.ui.WindowWidthClass
@@ -80,6 +102,8 @@ import com.sonicstarsolutions.agentic.inbox.ui.components.SkeletonEmailRow
 import com.sonicstarsolutions.agentic.inbox.ui.components.StatusPane
 import com.sonicstarsolutions.agentic.inbox.ui.windowWidthClassFor
 import org.koin.compose.viewmodel.koinViewModel
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
+import com.sonicstarsolutions.agentic.inbox.ui.safePluralStringResource
 
 /** Content stops growing past this width on tablets — a list row stretched across a full
  * landscape tablet puts a mailbox's name and its menu a metre apart. */
@@ -150,12 +174,12 @@ fun MailboxPickerScreen(
             modifier = Modifier.fillMaxSize(),
             topBar = {
                 TopAppBar(
-                    title = { AppBarTitle("Mailboxes") },
+                    title = { AppBarTitle(safeStringResource(Res.string.mailbox_picker_title)) },
                     actions = {
                         // Sign out lives in app Settings, a deliberate step further away than a
                         // top-bar icon, since it discards the stored credentials.
                         IconButton(onClick = onOpenSettings) {
-                            Icon(Icons.Outlined.Settings, contentDescription = "Settings")
+                            Icon(Icons.Outlined.Settings, contentDescription = safeStringResource(Res.string.settings_title))
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -167,7 +191,7 @@ fun MailboxPickerScreen(
                 ExtendedFloatingActionButton(
                     onClick = { showCreateDialog = true },
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("New mailbox") },
+                    text = { Text(safeStringResource(Res.string.mailbox_picker_new)) },
                 )
             },
         ) { scaffoldPadding ->
@@ -232,11 +256,11 @@ private fun MailboxPickerContent(
 
         state.errorMessage != null && state.mailboxes.isEmpty() -> StatusPane(
             icon = Icons.Outlined.ErrorOutline,
-            title = "Couldn't load mailboxes",
-            detail = state.errorMessage,
+            title = safeStringResource(Res.string.mailbox_picker_error_load),
+            detail = state.errorMessage.asStringOrNull(),
             modifier = modifier,
         ) {
-            Button(onClick = onRefresh) { Text("Retry") }
+            Button(onClick = onRefresh) { Text(safeStringResource(Res.string.action_retry)) }
         }
 
         // Inside the refresh container: a user whose mailboxes failed to sync silently
@@ -248,10 +272,10 @@ private fun MailboxPickerContent(
         ) {
             StatusPane(
                 icon = Icons.Rounded.Inbox,
-                title = "No mailboxes yet",
-                detail = "Create one to start reading and sending mail through your server.",
+                title = safeStringResource(Res.string.mailbox_picker_empty_title),
+                detail = safeStringResource(Res.string.mailbox_picker_empty_detail),
             ) {
-                Button(onClick = onCreateRequested) { Text("New mailbox") }
+                Button(onClick = onCreateRequested) { Text(safeStringResource(Res.string.mailbox_picker_new)) }
             }
         }
 
@@ -321,7 +345,7 @@ private fun AllInboxesRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClickLabel = "Open all inboxes for $domain", onClick = onClick)
+                .clickable(onClickLabel = safeStringResource(Res.string.all_inboxes_open, domain), onClick = onClick)
                 .padding(horizontal = ListRowDimens.horizontalPadding, vertical = ListRowDimens.verticalPadding),
             horizontalArrangement = Arrangement.spacedBy(ListRowDimens.contentGap),
             verticalAlignment = Alignment.CenterVertically,
@@ -342,9 +366,9 @@ private fun AllInboxesRow(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(ListRowDimens.lineGap),
             ) {
-                Text("All inboxes", style = MaterialTheme.typography.titleMedium)
+                Text(safeStringResource(Res.string.all_inboxes), style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "$mailboxCount mailboxes on $domain",
+                    safePluralStringResource(Res.plurals.mailbox_count_on_domain, mailboxCount, mailboxCount, domain),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -413,7 +437,7 @@ private fun MailboxRow(
             }
             Box {
                 IconButton(onClick = { showMenu = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Mailbox options")
+                    Icon(Icons.Default.MoreVert, contentDescription = safeStringResource(Res.string.mailbox_options))
                 }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                     // Reads as destructive before the confirmation dialog, not only in it.
@@ -425,7 +449,7 @@ private fun MailboxRow(
                                 tint = MaterialTheme.colorScheme.error,
                             )
                         },
-                        text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                        text = { Text(safeStringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error) },
                         onClick = {
                             showMenu = false
                             onDelete()
@@ -445,20 +469,21 @@ private fun MailboxRow(
 private fun DeleteMailboxDialog(
     mailboxName: String,
     deleting: Boolean,
-    errorMessage: String?,
+    errorMessage: UiMessage?,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
+    val errorText = errorMessage.asStringOrNull()
     AlertDialog(
         onDismissRequest = { if (!deleting) onDismiss() },
         icon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null) },
-        title = { Text("Delete mailbox") },
+        title = { Text(safeStringResource(Res.string.mailbox_delete_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Delete \"$mailboxName\"? This cannot be undone.")
-                if (errorMessage != null) {
+                Text(safeStringResource(Res.string.mailbox_delete_message, mailboxName))
+                if (errorText != null) {
                     Text(
-                        text = errorMessage,
+                        text = errorText,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -470,12 +495,12 @@ private fun DeleteMailboxDialog(
                 if (deleting) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Text(safeStringResource(Res.string.action_delete), color = MaterialTheme.colorScheme.error)
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !deleting) { Text("Cancel") }
+            TextButton(onClick = onDismiss, enabled = !deleting) { Text(safeStringResource(Res.string.action_cancel)) }
         },
     )
 }
@@ -491,7 +516,7 @@ private fun CreateMailboxSheetOrDialog(
     widthClass: WindowWidthClass,
     allowedDomains: List<String>,
     creating: Boolean,
-    errorMessage: String?,
+    errorMessage: UiMessage?,
     onDismiss: () -> Unit,
     onCreate: (email: String, name: String) -> Unit,
 ) {
@@ -555,19 +580,19 @@ private fun CreateMailboxDialog(
     AlertDialog(
         onDismissRequest = { if (!creating) onDismiss() },
         icon = { Icon(Icons.Outlined.AlternateEmail, contentDescription = null) },
-        title = { Text("New mailbox") },
+        title = { Text(safeStringResource(Res.string.mailbox_picker_new)) },
         text = fields,
         confirmButton = {
             TextButton(onClick = onCreate, enabled = !creating && canSubmit) {
                 if (creating) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Create")
+                    Text(safeStringResource(Res.string.action_create))
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !creating) { Text("Cancel") }
+            TextButton(onClick = onDismiss, enabled = !creating) { Text(safeStringResource(Res.string.action_cancel)) }
         },
     )
 }
@@ -601,14 +626,14 @@ private fun CreateMailboxBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Outlined.AlternateEmail, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("New mailbox", style = MaterialTheme.typography.titleLarge)
+                Text(safeStringResource(Res.string.mailbox_picker_new), style = MaterialTheme.typography.titleLarge)
             }
             fields()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, alignment = Alignment.End),
             ) {
-                TextButton(onClick = onDismiss, enabled = !creating) { Text("Cancel") }
+                TextButton(onClick = onDismiss, enabled = !creating) { Text(safeStringResource(Res.string.action_cancel)) }
                 Button(onClick = onCreate, enabled = !creating && canSubmit) {
                     if (creating) {
                         CircularProgressIndicator(
@@ -617,7 +642,7 @@ private fun CreateMailboxBottomSheet(
                             color = MaterialTheme.colorScheme.onPrimary,
                         )
                     } else {
-                        Text("Create")
+                        Text(safeStringResource(Res.string.action_create))
                     }
                 }
             }
@@ -642,9 +667,9 @@ private fun CreateMailboxFields(
     domainMenuExpanded: Boolean,
     onDomainMenuExpandedChange: (Boolean) -> Unit,
     creating: Boolean,
-    errorMessage: String?,
+    errorMessage: UiMessage?,
 ) {
-    // The address is the field users came to fill — focus it as soon as the form appears.
+    // The address is the field users came to fill - focus it as soon as the form appears.
     val addressFocusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         // Inside the ModalBottomSheet container (phones), this composes before the sheet's
@@ -665,7 +690,7 @@ private fun CreateMailboxFields(
         OutlinedTextField(
             value = name,
             onValueChange = onNameChange,
-            label = { Text("Display name") },
+            label = { Text(safeStringResource(Res.string.mailbox_display_name_label)) },
             singleLine = true,
             enabled = !creating,
             modifier = Modifier.fillMaxWidth(),
@@ -679,7 +704,7 @@ private fun CreateMailboxFields(
                 OutlinedTextField(
                     value = localPart,
                     onValueChange = onLocalPartChange,
-                    label = { Text("Address") },
+                    label = { Text(safeStringResource(Res.string.mailbox_address_label)) },
                     singleLine = true,
                     enabled = !creating,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -720,15 +745,16 @@ private fun CreateMailboxFields(
             OutlinedTextField(
                 value = freeformEmail,
                 onValueChange = onFreeformEmailChange,
-                label = { Text("Email address") },
+                label = { Text(safeStringResource(Res.string.mailbox_email_address_label)) },
                 singleLine = true,
                 enabled = !creating,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth().focusRequester(addressFocusRequester),
             )
         }
-        if (errorMessage != null) {
-            ErrorBanner(errorMessage)
+        val errorText = errorMessage.asStringOrNull()
+        if (errorText != null) {
+            ErrorBanner(errorText)
         }
     }
 }

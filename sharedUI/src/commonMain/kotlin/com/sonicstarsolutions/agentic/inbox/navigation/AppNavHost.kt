@@ -104,11 +104,10 @@ fun AppNavHost() {
                         }
                     },
                     onAllInboxesSelected = { domain ->
-                        val target = ShareTarget("", "All inboxes", domain)
+                        val target = ShareTarget("", "", domain)
                         if (!openPendingShare(shareRouter, navigator, target)) {
-                            navigator.goTo(Inbox(mailboxId = "", mailboxName = "All inboxes", domain = domain))
-                        }
-                    },
+                            navigator.goTo(Inbox(mailboxId = "", mailboxName = "", domain = domain))
+                        }                    },
                     onOpenSettings = { navigator.goTo(AppSettings) },
                 )
             }

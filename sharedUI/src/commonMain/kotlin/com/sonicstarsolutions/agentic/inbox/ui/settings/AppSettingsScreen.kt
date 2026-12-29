@@ -42,12 +42,28 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.action_back
+import agentic_inbox.sharedui.generated.resources.action_cancel
+import agentic_inbox.sharedui.generated.resources.action_privacy_policy
+import agentic_inbox.sharedui.generated.resources.action_sign_out
+import agentic_inbox.sharedui.generated.resources.backend_repo_link
+import agentic_inbox.sharedui.generated.resources.backend_requirement
+import agentic_inbox.sharedui.generated.resources.settings_connected_to
+import agentic_inbox.sharedui.generated.resources.settings_not_connected
+import agentic_inbox.sharedui.generated.resources.settings_section_about
+import agentic_inbox.sharedui.generated.resources.settings_section_account
+import agentic_inbox.sharedui.generated.resources.settings_section_backend
+import agentic_inbox.sharedui.generated.resources.settings_sign_out_message
+import agentic_inbox.sharedui.generated.resources.settings_title
+import agentic_inbox.sharedui.generated.resources.settings_version
 import com.sonicstarsolutions.agentic.inbox.domain.model.AppLinks
 import com.sonicstarsolutions.agentic.inbox.domain.model.BackendInfo
 import com.sonicstarsolutions.agentic.inbox.ui.components.AppBarTitle
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.SectionLabel
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.SwipeSettingsViewModel
 import org.koin.compose.viewmodel.koinViewModel
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
 
 /** Settings column stays readable on a wide window rather than stretching edge to edge. */
 private val CONTENT_MAX_WIDTH = 560.dp
@@ -92,18 +108,18 @@ fun AppSettingsScreen(
         AlertDialog(
             onDismissRequest = { showSignOutDialog = false },
             icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null) },
-            title = { Text("Sign out") },
-            text = { Text("You'll need your server URL and Access credentials to reconnect.") },
+            title = { Text(safeStringResource(Res.string.action_sign_out)) },
+            text = { Text(safeStringResource(Res.string.settings_sign_out_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showSignOutDialog = false
                         viewModel.signOut()
                     },
-                ) { Text("Sign out") }
+                ) { Text(safeStringResource(Res.string.action_sign_out)) }
             },
             dismissButton = {
-                TextButton(onClick = { showSignOutDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showSignOutDialog = false }) { Text(safeStringResource(Res.string.action_cancel)) }
             },
         )
     }
@@ -112,10 +128,10 @@ fun AppSettingsScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { AppBarTitle("Settings") },
+                title = { AppBarTitle(safeStringResource(Res.string.settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = safeStringResource(Res.string.action_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -167,7 +183,7 @@ fun AppSettingsScreen(
                 )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                SectionLabel("Account")
+                SectionLabel(safeStringResource(Res.string.settings_section_account))
                 TextButton(
                     onClick = { showSignOutDialog = true },
                     colors = ButtonDefaults.textButtonColors(
@@ -176,7 +192,7 @@ fun AppSettingsScreen(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Sign out")
+                    Text(safeStringResource(Res.string.action_sign_out))
                 }
             }
         }
@@ -194,7 +210,7 @@ private fun BackendSection(
     connectedHost: String?,
     onOpenRepository: () -> Unit,
 ) {
-    SectionLabel("Backend")
+    SectionLabel(safeStringResource(Res.string.settings_section_backend))
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -203,15 +219,18 @@ private fun BackendSection(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(text = backendName, style = MaterialTheme.typography.titleMedium)
             Text(
-                text = BackendInfo.REQUIREMENT,
+                text = safeStringResource(Res.string.backend_requirement, BackendInfo.NAME),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            ValueRow(label = "Connected to", value = connectedHost ?: "Not connected")
+            ValueRow(
+                label = safeStringResource(Res.string.settings_connected_to),
+                value = connectedHost ?: safeStringResource(Res.string.settings_not_connected),
+            )
             TextButton(onClick = onOpenRepository) {
                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(BackendInfo.REPO_LINK_LABEL)
+                Text(safeStringResource(Res.string.backend_repo_link, BackendInfo.NAME))
             }
         }
     }
@@ -219,12 +238,12 @@ private fun BackendSection(
 
 @Composable
 private fun AboutSection(versionName: String, onOpenPrivacy: () -> Unit) {
-    SectionLabel("About")
-    ValueRow(label = "Version", value = versionName)
+    SectionLabel(safeStringResource(Res.string.settings_section_about))
+    ValueRow(label = safeStringResource(Res.string.settings_version), value = versionName)
     TextButton(onClick = onOpenPrivacy) {
         Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text("Privacy policy")
+        Text(safeStringResource(Res.string.action_privacy_policy))
     }
 }
 

@@ -1,8 +1,25 @@
 package com.sonicstarsolutions.agentic.inbox.ui.compose
 
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.compose_error_attach_missing
+import agentic_inbox.sharedui.generated.resources.compose_error_each_attachment_too_large
+import agentic_inbox.sharedui.generated.resources.compose_error_file_too_large
+import agentic_inbox.sharedui.generated.resources.compose_error_nothing_to_share
+import agentic_inbox.sharedui.generated.resources.compose_error_original_attach_failed
+import agentic_inbox.sharedui.generated.resources.compose_error_recipient_required
+import agentic_inbox.sharedui.generated.resources.compose_error_scheduled_total_too_large
+import agentic_inbox.sharedui.generated.resources.compose_error_still_attaching
+import agentic_inbox.sharedui.generated.resources.compose_error_total_too_large
+import agentic_inbox.sharedui.generated.resources.error_failed_to_load
+import agentic_inbox.sharedui.generated.resources.error_failed_to_save_outbox
+import agentic_inbox.sharedui.generated.resources.error_failed_to_schedule
+import agentic_inbox.sharedui.generated.resources.error_failed_to_send
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeAttachment
+import com.sonicstarsolutions.agentic.inbox.ui.UiMessage
+import com.sonicstarsolutions.agentic.inbox.ui.toUiMessage
+import org.jetbrains.compose.resources.StringResource
 import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
 import com.sonicstarsolutions.agentic.inbox.domain.model.Contact
 import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
@@ -83,7 +100,7 @@ data class ComposeUiState(
     val subject: String = "",
     val body: String = "",
     val sending: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: UiMessage? = null,
     val sent: Boolean = false,
     /** True when the send failed offline/5xx and was saved to the Outbox instead of erroring. */
     val queued: Boolean = false,
@@ -142,6 +159,7 @@ class ComposeViewModel(
     private val newDraftId: () -> String = { Uuid.random().toString() },
     private val newIdempotencyKey: () -> String = { Uuid.random().toString() },
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val prefillStrings: ComposePrefillStrings = ComposePrefillStrings.English,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ComposeUiState(draftId = draftId))
@@ -238,7 +256,11 @@ class ComposeViewModel(
                 if (mode == ComposeMode.FORWARD && emailId != null && !resumed.attachmentsPersisted) {
                     getThread(currentMailboxId, emailId, threadId)
                         .onSuccess { messages -> messages.firstOrNull { it.id == emailId }?.let { attachFilesOf(it) } }
-                        .onFailure { _state.update { it.copy(errorMessage = "The original files couldn't be attached.") } }
+                        .onFailure {
+                            _state.update {
+                                it.copy(errorMessage = UiMessage.Resource(Res.string.compose_error_original_attach_failed))
+                            }
+                        }
                 }
             } else {
                 loadOriginalIfNeeded()
@@ -286,7 +308,7 @@ class ComposeViewModel(
      * per-file and total cap as the attachment picker.
      */
     private fun applySharedContent(shared: SharePayload) {
-        val problems = shared.errors.toMutableList()
+        val problems = shared.errors.mapTo(mutableListOf<UiMessage>()) { UiMessage.Text(it) }
         val subject = shared.subject?.trim().orEmpty()
         val sharedText = shared.text?.trim().orEmpty()
         if (subject.isNotEmpty() || sharedText.isNotEmpty()) {
@@ -313,10 +335,15 @@ class ComposeViewModel(
             }
         }
         if (shared.hasNoContent && shared.errors.isEmpty()) {
-            problems += "Nothing to share from that item."
+            problems += UiMessage.Resource(Res.string.compose_error_nothing_to_share)
         }
-        if (problems.isNotEmpty()) {
-            _state.update { it.copy(errorMessage = problems.distinct().joinToString(" ")) }
+        val distinct = problems.distinct()
+        if (distinct.isNotEmpty()) {
+            _state.update {
+                it.copy(
+                    errorMessage = if (distinct.size == 1) distinct.single() else UiMessage.Combined(distinct),
+                )
+            }
         }
     }
 
@@ -399,10 +426,22 @@ class ComposeViewModel(
                         val from = ComposeFrom.defaultFor(fromEmail, aliases, addressedTo)
                         _state.update { it.copy(selectedFrom = from, fromAddress = fromDisplayFor(from)) }
                     }
+                    val prefillLabels = when (mode) {
+                        ComposeMode.REPLY, ComposeMode.REPLY_ALL, ComposeMode.FORWARD -> prefillStrings.load()
+                        ComposeMode.NEW, ComposeMode.EDIT_DRAFT -> ComposePrefillLabels.English
+                    }
                     val fields = when (mode) {
-                        ComposeMode.REPLY -> ComposePrefill.forReply(original, replyAll = false, ownEmail = fromEmail, aliases = aliases, signature = signatureText)
-                        ComposeMode.REPLY_ALL -> ComposePrefill.forReply(original, replyAll = true, ownEmail = fromEmail, aliases = aliases, signature = signatureText)
-                        ComposeMode.FORWARD -> ComposePrefill.forForward(original, signature = signatureText)
+                        ComposeMode.REPLY -> ComposePrefill.forReply(
+                            original, replyAll = false, ownEmail = fromEmail, aliases = aliases,
+                            signature = signatureText, labels = prefillLabels,
+                        )
+                        ComposeMode.REPLY_ALL -> ComposePrefill.forReply(
+                            original, replyAll = true, ownEmail = fromEmail, aliases = aliases,
+                            signature = signatureText, labels = prefillLabels,
+                        )
+                        ComposeMode.FORWARD -> ComposePrefill.forForward(
+                            original, signature = signatureText, labels = prefillLabels,
+                        )
                         ComposeMode.NEW -> PrefilledFields(to = "", cc = "", subject = "", body = if (!signatureText.isNullOrBlank()) "\n\n-- \n$signatureText" else "")
                         ComposeMode.EDIT_DRAFT -> {
                             // Continuing an existing draft, not deriving a fresh reply/forward - its
@@ -439,7 +478,7 @@ class ComposeViewModel(
                 }
             }
             .onFailure { t ->
-                _state.update { it.copy(loading = false, errorMessage = t.message ?: t::class.simpleName ?: "Failed to load") }
+                _state.update { it.copy(loading = false, errorMessage = t.toUiMessage(Res.string.error_failed_to_load)) }
             }
     }
 
@@ -455,7 +494,9 @@ class ComposeViewModel(
         }
         fetchingOriginalFiles = false
         if (missing.isNotEmpty()) {
-            _state.update { it.copy(errorMessage = "Couldn't attach ${missing.joinToString()}") }
+            _state.update {
+                it.copy(errorMessage = UiMessage.Resource(Res.string.compose_error_attach_missing, listOf(missing.joinToString())))
+            }
         }
     }
 
@@ -468,14 +509,22 @@ class ComposeViewModel(
     // dirty and schedules an autosave like any other edit.
     fun addAttachment(filename: String, mimeType: String, bytes: ByteArray) {
         if (bytes.size > MAX_ATTACHMENT_BYTES) {
-            _state.update { it.copy(errorMessage = "\"$filename\" is larger than 15 MB") }
+            _state.update {
+                it.copy(errorMessage = UiMessage.Resource(Res.string.compose_error_file_too_large, listOf(filename)))
+            }
             return
         }
         // Same overflow-safe Long cap check as the schedule path; keep its per-file vs total message.
         val sizesWithNew = _state.value.attachments.map { it.bytes.size.toLong() } + bytes.size.toLong()
         scheduledAttachmentError(sizesWithNew)?.let { message ->
             // Keep the generic wording for immediate sends; only scheduling says "Scheduled".
-            _state.update { it.copy(errorMessage = message.replace("Scheduled attachments", "Attachments")) }
+            val immediate = when (message) {
+                AttachmentLimitError.EACH_FILE_TOO_LARGE ->
+                    UiMessage.Resource(Res.string.compose_error_each_attachment_too_large)
+                AttachmentLimitError.SCHEDULED_TOTAL_TOO_LARGE ->
+                    UiMessage.Resource(Res.string.compose_error_total_too_large)
+            }
+            _state.update { it.copy(errorMessage = immediate) }
             return
         }
         edit {
@@ -744,11 +793,11 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
                     return@launch
                 }
                 enqueueFailure?.let { error ->
-                    finishSending(Result.failure(error), failureFallback = "Failed to save message to Outbox")
+                    finishSending(Result.failure(error), failureFallback = Res.string.error_failed_to_save_outbox)
                     return@launch
                 }
             }
-            finishSending(result, failureFallback = "Failed to send")
+            finishSending(result, failureFallback = Res.string.error_failed_to_send)
         }
     }
 
@@ -763,12 +812,18 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         if (_state.value.sending || stillFetchingFiles()) return
         // The composer refuses oversized files on add, but a draft saved before that cap (or
         // built with a different one) must still fail before the request leaves the device.
-        scheduledAttachmentError(_state.value.attachments.map { it.bytes.size.toLong() })?.let { message ->
+        scheduledAttachmentError(_state.value.attachments.map { it.bytes.size.toLong() })?.let { error ->
+            val message = when (error) {
+                AttachmentLimitError.EACH_FILE_TOO_LARGE ->
+                    UiMessage.Resource(Res.string.compose_error_each_attachment_too_large)
+                AttachmentLimitError.SCHEDULED_TOTAL_TOO_LARGE ->
+                    UiMessage.Resource(Res.string.compose_error_scheduled_total_too_large)
+            }
             _state.update { it.copy(errorMessage = message) }
             return
         }
         SendLater.problemWith(sendAt, now)?.let { problem ->
-            _state.update { it.copy(errorMessage = problem.message) }
+            _state.update { it.copy(errorMessage = problem.toUiMessage()) }
             return
         }
         beginSending()
@@ -780,13 +835,13 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
                 ComposeMode.EDIT_DRAFT -> editDraftInReplyTo?.let { ScheduleKind.REPLY to it } ?: (ScheduleKind.COMPOSE to null)
                 ComposeMode.NEW, ComposeMode.FORWARD -> ScheduleKind.COMPOSE to null
             }
-            finishSending(scheduleEmailUseCase(currentMailboxId, request, kind, originalId, sendAt), failureFallback = "Failed to schedule")
+            finishSending(scheduleEmailUseCase(currentMailboxId, request, kind, originalId, sendAt), failureFallback = Res.string.error_failed_to_schedule)
         }
     }
 
     private fun stillFetchingFiles(): Boolean {
         if (fetchingOriginalFiles) {
-            _state.update { it.copy(errorMessage = "Still attaching the original files. Try again in a moment.") }
+            _state.update { it.copy(errorMessage = UiMessage.Resource(Res.string.compose_error_still_attaching)) }
         }
         return fetchingOriginalFiles
     }
@@ -795,7 +850,7 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
     private fun recipientsOrError(): List<String>? {
         val toList = EmailAddressUtils.parseAddressList(_state.value.to)
         if (toList.isEmpty()) {
-            _state.update { it.copy(errorMessage = "At least one recipient is required.") }
+            _state.update { it.copy(errorMessage = UiMessage.Resource(Res.string.compose_error_recipient_required)) }
             return null
         }
         return toList
@@ -845,7 +900,7 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         )
     }
 
-    private suspend fun finishSending(result: Result<Unit>, failureFallback: String) {
+    private suspend fun finishSending(result: Result<Unit>, failureFallback: StringResource) {
         val draftOwnId = _state.value.draftId ?: if (mode == ComposeMode.EDIT_DRAFT) emailId else null
         result
             .onSuccess {
@@ -862,7 +917,7 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
                 _state.update { it.copy(sending = false, sent = true, draftId = null) }
             }
             .onFailure { t ->
-                _state.update { it.copy(sending = false, errorMessage = t.message ?: t::class.simpleName ?: failureFallback) }
+                _state.update { it.copy(sending = false, errorMessage = t.toUiMessage(failureFallback)) }
             }
     }
 }
@@ -870,19 +925,25 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
 /** The recipient fields that offer contact suggestions. */
 enum class ComposeField { TO, CC, BCC }
 
+/** Which attachment cap a size check tripped; resolved to localized copy by the callers. */
+internal enum class AttachmentLimitError {
+    EACH_FILE_TOO_LARGE,
+    SCHEDULED_TOTAL_TOO_LARGE,
+}
+
 /**
  * Validation before scheduling attachments. Uses Long sizes and a subtraction comparison so a
  * large list of files cannot overflow the total-size check and slip past the cap.
  */
-internal fun scheduledAttachmentError(attachmentSizes: List<Long>): String? {
+internal fun scheduledAttachmentError(attachmentSizes: List<Long>): AttachmentLimitError? {
     if (attachmentSizes.any { it > ComposeViewModel.MAX_ATTACHMENT_BYTES.toLong() }) {
-        return "Each attachment must be 15 MB or smaller."
+        return AttachmentLimitError.EACH_FILE_TOO_LARGE
     }
     val cap = ComposeViewModel.MAX_TOTAL_ATTACHMENT_BYTES.toLong()
     var total = 0L
     for (size in attachmentSizes) {
         // Check against the remaining room instead of summing first, which is overflow-safe.
-        if (size > cap - total) return "Scheduled attachments can't exceed 25 MB in total"
+        if (size > cap - total) return AttachmentLimitError.SCHEDULED_TOTAL_TOO_LARGE
         total += size
     }
     return null

@@ -61,10 +61,29 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.app_name
+import agentic_inbox.sharedui.generated.resources.backend_repo_link
+import agentic_inbox.sharedui.generated.resources.backend_requirement
+import agentic_inbox.sharedui.generated.resources.onboarding_client_id_label
+import agentic_inbox.sharedui.generated.resources.onboarding_client_id_supporting
+import agentic_inbox.sharedui.generated.resources.onboarding_client_secret_label
+import agentic_inbox.sharedui.generated.resources.onboarding_client_secret_supporting
+import agentic_inbox.sharedui.generated.resources.onboarding_connect
+import agentic_inbox.sharedui.generated.resources.onboarding_hero_body
+import agentic_inbox.sharedui.generated.resources.onboarding_hide_secret
+import agentic_inbox.sharedui.generated.resources.onboarding_privacy_note
+import agentic_inbox.sharedui.generated.resources.onboarding_server_url_label
+import agentic_inbox.sharedui.generated.resources.onboarding_server_url_placeholder
+import agentic_inbox.sharedui.generated.resources.onboarding_show_secret
+import agentic_inbox.sharedui.generated.resources.onboarding_subtitle
+import agentic_inbox.sharedui.generated.resources.onboarding_title
 import com.sonicstarsolutions.agentic.inbox.domain.model.BackendInfo
+import com.sonicstarsolutions.agentic.inbox.ui.asString
 import com.sonicstarsolutions.agentic.inbox.ui.components.AirmailBand
 import com.sonicstarsolutions.agentic.inbox.ui.components.ErrorBanner
 import org.koin.compose.viewmodel.koinViewModel
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
 
 /** Long-form text stays readable up to roughly this width; past it, fields just look stretched. */
 private val FORM_MAX_WIDTH = 460.dp
@@ -187,7 +206,7 @@ private fun ExpandedOnboarding(state: OnboardingUiState, viewModel: OnboardingVi
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 Text(
-                    text = "Connect your server",
+                    text = safeStringResource(Res.string.onboarding_title),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -223,14 +242,13 @@ private fun HeroPane(validating: Boolean, modifier: Modifier = Modifier) {
                 ) {
                     BrandMark(size = 72.dp)
                     Text(
-                        text = "Agentic Inbox",
+                        text = safeStringResource(Res.string.app_name),
                         style = MaterialTheme.typography.displaySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Your own mail, on your own server. Point the app at your deployment " +
-                            "and everything stays between this device and your Cloudflare account.",
+                        text = safeStringResource(Res.string.onboarding_hero_body),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -268,12 +286,12 @@ private fun Headline(centred: Boolean) {
         // SemiBold, and the same style the expanded layout uses — the same words shouldn't
         // change voice with window size, and Open Sans Bold is heavy at display sizes.
         Text(
-            text = "Connect your server",
+            text = safeStringResource(Res.string.onboarding_title),
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.SemiBold,
         )
         Text(
-            text = "Point Agentic Inbox at your deployment to get started.",
+            text = safeStringResource(Res.string.onboarding_subtitle),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -309,7 +327,7 @@ private fun BackendRequirement(modifier: Modifier = Modifier) {
     val uriHandler = LocalUriHandler.current
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
-            text = BackendInfo.REQUIREMENT,
+            text = safeStringResource(Res.string.backend_requirement, BackendInfo.NAME),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -320,7 +338,7 @@ private fun BackendRequirement(modifier: Modifier = Modifier) {
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text(BackendInfo.REPO_LINK_LABEL)
+            Text(safeStringResource(Res.string.backend_repo_link, BackendInfo.NAME))
         }
     }
 }
@@ -348,8 +366,8 @@ private fun ConnectionForm(state: OnboardingUiState, viewModel: OnboardingViewMo
         OutlinedTextField(
             value = state.baseUrl,
             onValueChange = viewModel::onBaseUrlChanged,
-            label = { Text("Server URL") },
-            supportingText = { Text("https://your-worker.workers.dev") },
+            label = { Text(safeStringResource(Res.string.onboarding_server_url_label)) },
+            supportingText = { Text(safeStringResource(Res.string.onboarding_server_url_placeholder)) },
             leadingIcon = { Icon(Icons.Outlined.Cloud, contentDescription = null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -366,8 +384,8 @@ private fun ConnectionForm(state: OnboardingUiState, viewModel: OnboardingViewMo
         OutlinedTextField(
             value = state.clientId,
             onValueChange = viewModel::onClientIdChanged,
-            label = { Text("Access Client ID") },
-            supportingText = { Text("From your Cloudflare Access service token") },
+            label = { Text(safeStringResource(Res.string.onboarding_client_id_label)) },
+            supportingText = { Text(safeStringResource(Res.string.onboarding_client_id_supporting)) },
             leadingIcon = { Icon(Icons.Outlined.Badge, contentDescription = null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -379,14 +397,16 @@ private fun ConnectionForm(state: OnboardingUiState, viewModel: OnboardingViewMo
         OutlinedTextField(
             value = state.clientSecret,
             onValueChange = viewModel::onClientSecretChanged,
-            label = { Text("Access Client Secret") },
-            supportingText = { Text("Shown once when the token was created") },
+            label = { Text(safeStringResource(Res.string.onboarding_client_secret_label)) },
+            supportingText = { Text(safeStringResource(Res.string.onboarding_client_secret_supporting)) },
             leadingIcon = { Icon(Icons.Outlined.Key, contentDescription = null) },
             trailingIcon = {
                 IconButton(onClick = { secretVisible = !secretVisible }) {
                     Icon(
                         imageVector = if (secretVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                        contentDescription = if (secretVisible) "Hide secret" else "Show secret",
+                        contentDescription = safeStringResource(
+                            if (secretVisible) Res.string.onboarding_hide_secret else Res.string.onboarding_show_secret,
+                        ),
                     )
                 }
             },
@@ -401,7 +421,8 @@ private fun ConnectionForm(state: OnboardingUiState, viewModel: OnboardingViewMo
             isError = state.errorMessage != null && state.clientSecret.isBlank(),
         )
 
-        state.errorMessage?.let { message -> ErrorBanner(message) }
+        val error = state.errorMessage
+        if (error != null) ErrorBanner(error.asString())
 
         Button(
             onClick = submit,
@@ -419,7 +440,7 @@ private fun ConnectionForm(state: OnboardingUiState, viewModel: OnboardingViewMo
                     modifier = Modifier.size(20.dp),
                 )
             } else {
-                Text("Connect", style = MaterialTheme.typography.labelLarge)
+                Text(safeStringResource(Res.string.onboarding_connect), style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -439,7 +460,7 @@ private fun PrivacyNote(modifier: Modifier = Modifier) {
             modifier = Modifier.size(14.dp),
         )
         Text(
-            text = "Stored only on this device",
+            text = safeStringResource(Res.string.onboarding_privacy_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

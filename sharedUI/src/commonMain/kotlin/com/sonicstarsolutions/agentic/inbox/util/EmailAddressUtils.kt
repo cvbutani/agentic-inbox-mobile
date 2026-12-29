@@ -66,8 +66,8 @@ object EmailAddressUtils {
 
     /** What to show for a `"Name <addr@example.dev>"` (or plain address) header string: "You"
      * when it's the current mailbox's own address, otherwise the parsed display name. */
-    fun displayName(raw: String, ownEmail: String?): String {
-        if (ownEmail != null && extractAddress(raw).equals(ownEmail, ignoreCase = true)) return "You"
+    fun displayName(raw: String, ownEmail: String?, youLabel: String = "You"): String {
+        if (ownEmail != null && extractAddress(raw).equals(ownEmail, ignoreCase = true)) return youLabel
         return nameOf(raw)?.takeIf { it.isNotEmpty() } ?: raw.trim()
     }
 
@@ -75,12 +75,12 @@ object EmailAddressUtils {
      * The From line of a message. Your own messages show the name you sent as, and fall back to
      * "You" only when there was none; everyone else shows by name, or by address without one.
      */
-    fun senderLabel(raw: String, ownEmail: String?): String {
+    fun senderLabel(raw: String, ownEmail: String?, youLabel: String = "You"): String {
         val own = ownEmail != null && extractAddress(raw).equals(ownEmail, ignoreCase = true)
         val name = nameOf(raw)?.takeIf { it.isNotEmpty() }
         return when {
             name != null -> name
-            own -> "You"
+            own -> youLabel
             else -> raw.trim()
         }
     }

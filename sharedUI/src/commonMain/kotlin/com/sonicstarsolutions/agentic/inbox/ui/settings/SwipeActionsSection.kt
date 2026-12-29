@@ -19,9 +19,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import agentic_inbox.sharedui.generated.resources.Res
+import agentic_inbox.sharedui.generated.resources.swipe_left
+import agentic_inbox.sharedui.generated.resources.swipe_right
+import agentic_inbox.sharedui.generated.resources.swipe_section
+import agentic_inbox.sharedui.generated.resources.swipe_section_description
 import com.sonicstarsolutions.agentic.inbox.domain.model.SwipeAction
 import com.sonicstarsolutions.agentic.inbox.domain.model.SwipeSettings
+import com.sonicstarsolutions.agentic.inbox.ui.inbox.swipeActionSettingLabel
 import com.sonicstarsolutions.agentic.inbox.ui.mailbox.settings.SectionLabel
+import com.sonicstarsolutions.agentic.inbox.ui.safeStringResource
 
 /**
  * What swiping an inbox row right or left does. These are device preferences, so they apply the
@@ -34,14 +41,14 @@ internal fun SwipeActionsSection(
     onSwipeRightChanged: (SwipeAction) -> Unit,
     onSwipeLeftChanged: (SwipeAction) -> Unit,
 ) {
-    SectionLabel("Swipe actions")
+    SectionLabel(safeStringResource(Res.string.swipe_section))
     Text(
-        text = "Choose what happens when you swipe an email in the inbox. Saved on this device only.",
+        text = safeStringResource(Res.string.swipe_section_description),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    SwipeActionPicker("Swipe right", settings.swipeRight, onSwipeRightChanged)
-    SwipeActionPicker("Swipe left", settings.swipeLeft, onSwipeLeftChanged)
+    SwipeActionPicker(safeStringResource(Res.string.swipe_right), settings.swipeRight, onSwipeRightChanged)
+    SwipeActionPicker(safeStringResource(Res.string.swipe_left), settings.swipeLeft, onSwipeLeftChanged)
 }
 
 @Composable
@@ -62,15 +69,16 @@ private fun SwipeActionPicker(
         ) {
             Text(text = label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Text(
-                text = selected.settingLabel,
+                text = swipeActionSettingLabel(selected),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             SwipeAction.entries.forEach { action ->
+                val actionLabel = swipeActionSettingLabel(action)
                 DropdownMenuItem(
-                    text = { Text(action.settingLabel) },
+                    text = { Text(actionLabel) },
                     onClick = {
                         expanded = false
                         onSelected(action)
