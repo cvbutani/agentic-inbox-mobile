@@ -109,6 +109,48 @@ class DraftSyncRepositoryImplTest {
     }
 
     @Test
+    fun `updating a draft deleted on the server recreates it through the idempotent POST`() = runTest {
+        val engine = MockEngine { request ->
+            when (request.method) {
+                HttpMethod.Put -> respond("""{"error":"Draft not found"}""", HttpStatusCode.NotFound, json)
+                else -> respond(
+                    """{"id":"d1","status":"draft","subject":"Hello","recipient":"bob@example.dev","date":"2026-12-01T00:00:00Z"}""",
+                    HttpStatusCode.Created,
+                    json,
+                )
+            }
+        }
+
+        val result = DraftSyncRepositoryImpl(apiFor(engine)).update("mb1", draft(serverSynced = true))
+
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(HttpMethod.Put, HttpMethod.Post), engine.requestHistory.map { it.method })
+        val create = engine.requestHistory.last()
+        assertEquals("/api/v1/mailboxes/mb1/drafts", create.url.encodedPath)
+        val body = Json.parseToJsonElement((create.body as TextContent).text).jsonObject
+        assertEquals("d1", body["draft_id"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a bare 404 on update also recreates the deleted draft`() = runTest {
+        val engine = MockEngine { request ->
+            when (request.method) {
+                HttpMethod.Put -> respond("Not Found", HttpStatusCode.NotFound)
+                else -> respond(
+                    """{"id":"d1","status":"draft","subject":"Hello","recipient":"bob@example.dev","date":"2026-12-01T00:00:00Z"}""",
+                    HttpStatusCode.Created,
+                    json,
+                )
+            }
+        }
+
+        val result = DraftSyncRepositoryImpl(apiFor(engine)).update("mb1", draft(serverSynced = true))
+
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(HttpMethod.Put, HttpMethod.Post), engine.requestHistory.map { it.method })
+    }
+
+    @Test
     fun `reply drafts keep in_reply_to and thread_id but forward drafts do not`() = runTest {
         val replyEngine = MockEngine {
             respond("""{"id":"d1","status":"draft","subject":"Re: Hello","recipient":"bob@example.dev","date":"2026-12-01T00:00:00Z"}""", HttpStatusCode.Created, json)

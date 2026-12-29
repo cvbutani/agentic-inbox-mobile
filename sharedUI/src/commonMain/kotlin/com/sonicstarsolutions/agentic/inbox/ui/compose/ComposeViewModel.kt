@@ -195,12 +195,14 @@ class ComposeViewModel(
         viewModelScope.launch {
             if (domain != null && mailboxId.isBlank()) chooseSenderFor(domain)
             loadSender(currentMailboxId)
-            // Resuming a saved local draft always uses Room. Opening a server draft from its
-            // thread uses the cached row only when it still has offline edits to push; otherwise
-            // the server's current copy is loaded so a newer web/agent edit wins.
+            // Opening a server draft from its thread uses the cached row only when it still has
+            // offline edits to push; otherwise the server's current copy is loaded. A synced
+            // draft opened by id is refreshed from the server for the same reason: so a newer
+            // web/agent edit wins instead of being overwritten by the stale Room copy.
             val cachedId = draftId ?: emailId?.takeIf { mode == ComposeMode.EDIT_DRAFT }
-            val resumed = cachedId?.let { getDraftUseCase(it) }
+            val cached = cachedId?.let { getDraftUseCase(it) }
                 ?.takeIf { draftId != null || it.pendingSync }
+            val resumed = cached?.let { refreshSyncedDraft(it) }
             if (resumed != null) {
                 serverDraftExists = resumed.serverSynced
                 lastDraftTimestamp = resumed.updatedAt
@@ -234,6 +236,30 @@ class ComposeViewModel(
                 loadOriginalIfNeeded()
             }
         }
+    }
+
+    /**
+     * A draft that is already synced and has no pending offline edits may have been changed on
+     * the web or by the agent since the mobile copy was saved. Pull the server copy before
+     * showing/editing it so the next autosave updates the newest text instead of overwriting it.
+     * Offline or deleted-on-server keeps the cached row (a later save recreates it on 404).
+     */
+    private suspend fun refreshSyncedDraft(draft: Draft): Draft {
+        if (!draft.serverSynced || draft.pendingSync) return draft
+        val remote = getThread(currentMailboxId, draft.id, null).getOrNull()
+            ?.firstOrNull { it.id == draft.id }
+            ?: return draft
+        val refreshed = draft.copy(
+            to = remote.recipient,
+            cc = remote.cc.orEmpty(),
+            bcc = remote.bcc.orEmpty(),
+            subject = remote.subject,
+            body = editableBody(remote.body ?: draft.body),
+            originalEmailId = remote.inReplyTo ?: draft.originalEmailId,
+            threadId = remote.threadId ?: draft.threadId,
+        )
+        saveDraftUseCase(refreshed)
+        return refreshed
     }
 
     /** Lists the domain's mailboxes as sender choices and picks the starting one. */

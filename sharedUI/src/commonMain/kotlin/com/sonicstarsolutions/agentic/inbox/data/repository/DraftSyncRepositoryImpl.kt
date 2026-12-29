@@ -1,10 +1,12 @@
 package com.sonicstarsolutions.agentic.inbox.data.repository
 
 import com.sonicstarsolutions.agentic.inbox.data.network.AgenticInboxApi
+import com.sonicstarsolutions.agentic.inbox.data.network.ApiException
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.DraftRequestDto
 import com.sonicstarsolutions.agentic.inbox.data.network.safeApiCall
 import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
 import com.sonicstarsolutions.agentic.inbox.domain.repository.DraftSyncRepository
+import io.ktor.client.plugins.ResponseException
 
 class DraftSyncRepositoryImpl(
     private val api: AgenticInboxApi,
@@ -17,7 +19,12 @@ class DraftSyncRepositoryImpl(
 
     override suspend fun update(mailboxId: String, draft: Draft): Result<Unit> {
         draft.attachmentSyncError()?.let { return it }
-        return safeApiCall { api.updateDraft(mailboxId, draft.id, draft.toRequestDto(includeDraftId = false)) }.map {}
+        val updated = safeApiCall { api.updateDraft(mailboxId, draft.id, draft.toRequestDto(includeDraftId = false)) }
+        // 404: the server draft was deleted on the web (or by the agent) while this device held
+        // offline edits. Recreate it through the idempotent POST upsert instead of retrying a
+        // dead id forever.
+        if (updated.exceptionOrNull()?.isNotFound() == true) return create(mailboxId, draft)
+        return updated.map {}
     }
 
     override suspend fun delete(mailboxId: String, draftId: String): Result<Unit> =
@@ -35,6 +42,12 @@ private fun Draft.attachmentSyncError(): Result<Unit>? =
     } else {
         null
     }
+
+/** 404 is mapped to [ApiException] only when the server sends its JSON error body; a bare 404
+ * stays a Ktor [ResponseException]. Treat both as "the server draft no longer exists". */
+private fun Throwable.isNotFound(): Boolean =
+    (this is ApiException && status == 404) ||
+        (this is ResponseException && response.status.value == 404)
 
 /** Only reply-shaped drafts carry threading fields; a forwarded draft is a fresh compose. */
 private fun Draft.toRequestDto(includeDraftId: Boolean): DraftRequestDto {

@@ -1,5 +1,6 @@
 package com.sonicstarsolutions.agentic.inbox.ui.compose
 
+import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.SystemFolders
@@ -150,6 +151,63 @@ class ComposeDraftSyncTest {
         assertTrue(stored.serverSynced)
         assertFalse(stored.pendingSync)
         assertTrue(remote.updateCalls.isEmpty())
+    }
+
+    @Test
+    fun `reopening a synced draft refreshes it from the server so web edits are not overwritten`() = runTest {
+        val stale = Draft(
+            id = "d1",
+            mailboxId = "mb1",
+            to = "bob@example.dev",
+            subject = "Old subject",
+            body = "old body",
+            mode = "NEW",
+            updatedAt = 50L,
+            serverSynced = true,
+            pendingSync = false,
+        )
+        val drafts = FakeDraftRepository(initial = listOf(stale))
+        val remote = FakeDraftSyncRepository()
+        val threadRepository = FakeThreadRepository(
+            result = Result.success(
+                listOf(
+                    draftMessage(id = "d1", inReplyTo = null, body = "web body").copy(
+                        subject = "Web subject",
+                        recipient = "carol@example.dev",
+                        cc = "dave@example.dev",
+                    ),
+                ),
+            ),
+        )
+        val viewModel = buildViewModel(
+            mode = ComposeMode.NEW,
+            draftId = "d1",
+            drafts = drafts,
+            remote = remote,
+            threadRepository = threadRepository,
+        )
+        advanceUntilIdle()
+
+        assertEquals("web body", viewModel.state.value.body)
+        assertEquals("Web subject", viewModel.state.value.subject)
+        assertEquals("carol@example.dev", viewModel.state.value.to)
+        assertEquals("dave@example.dev", viewModel.state.value.cc)
+        assertEquals("d1", threadRepository.calls.single().emailId)
+        assertTrue(threadRepository.calls.single().threadId == null)
+        val refreshed = drafts.get("d1")!!
+        assertEquals("web body", refreshed.body)
+        assertFalse(refreshed.pendingSync)
+        assertTrue(refreshed.serverSynced)
+
+        viewModel.onBodyChanged("web body + mobile edit")
+        advanceTimeBy(ComposeViewModel.AUTOSAVE_DEBOUNCE_MILLIS + 1)
+        advanceUntilIdle()
+
+        assertTrue(remote.createCalls.isEmpty())
+        val pushed = remote.updateCalls.single().second
+        assertEquals("web body + mobile edit", pushed.body)
+        assertEquals("carol@example.dev", pushed.to)
+        assertEquals("Web subject", pushed.subject)
     }
 
     @Test
