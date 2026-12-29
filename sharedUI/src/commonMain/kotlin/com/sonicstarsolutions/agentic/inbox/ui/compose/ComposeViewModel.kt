@@ -137,6 +137,8 @@ class ComposeViewModel(
     private val domain: String? = null,
     /** Content shared from another app, applied as prefill once the sender is loaded. */
     private val sharedContent: SharePayload? = null,
+    /** Loads the one-shot shared payload for a restored composer (reads secure storage off-main). */
+    private val takeSharedContent: (suspend () -> SharePayload?)? = null,
     private val newDraftId: () -> String = { Uuid.random().toString() },
     private val newIdempotencyKey: () -> String = { Uuid.random().toString() },
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
@@ -240,7 +242,8 @@ class ComposeViewModel(
                 }
             } else {
                 loadOriginalIfNeeded()
-                if (sharedContent != null) applySharedContent(sharedContent)
+                val shared = sharedContent ?: takeSharedContent?.invoke()
+                if (shared != null) applySharedContent(shared)
             }
         }
     }

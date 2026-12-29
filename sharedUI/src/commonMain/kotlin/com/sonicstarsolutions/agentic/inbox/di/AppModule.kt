@@ -14,7 +14,7 @@ import org.koin.dsl.module
 private val coreModule = module {
     singleOf(::NotificationRouter)
     single<SharePayloadStore> { KSafeSharePayloadStore(get<KSafe>()) }
-    single { ShareRouter(get<SharePayloadStore>()) }
+    single { ShareRouter(store = get<SharePayloadStore>(), scope = get<CoroutineScope>()) }
     singleOf(::Greeter)
     // KSafe() has no commonMain constructor — each platform's factory (context needs vary)
     // is registered by that platform's own module (see androidMain/iosMain PlatformModule.kt).

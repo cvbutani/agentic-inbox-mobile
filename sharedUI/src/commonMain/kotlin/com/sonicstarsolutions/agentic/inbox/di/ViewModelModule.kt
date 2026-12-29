@@ -22,8 +22,12 @@ import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
 /** Reads the shared payload for [shareId] once, when its composer ViewModel is created. */
-internal fun consumeSharedContent(router: ShareRouter, shareId: String?): SharePayload? =
+internal suspend fun consumeSharedContent(router: ShareRouter, shareId: String?): SharePayload? =
     shareId?.let { router.takeDelivered(it) }
+
+/** Lazy one-shot loader handed to the composer so store I/O happens off the main thread. */
+internal fun shareContentLoader(router: ShareRouter, shareId: String?): (suspend () -> SharePayload?)? =
+    shareId?.let { id -> { consumeSharedContent(router, id) } }
 
 val viewModelModule = module {
     viewModelOf(::SplashViewModel)
@@ -101,9 +105,14 @@ val viewModelModule = module {
             threadId = params.get<String?>(3),
             draftId = params.get<String?>(4),
             domain = params.get<String?>(5),
-            // Collected only when this ViewModel is created, so a recomposition or configuration
-            // change that reuses the ViewModel never needs the one-shot payload again.
-            sharedContent = if (params.size() > 6) consumeSharedContent(get<ShareRouter>(), params.get<String?>(6)) else null,
+            // Collected once inside the ViewModel's coroutine, so a recomposition or configuration
+            // change that reuses the ViewModel never needs the one-shot payload again and the
+            // secure-storage read never blocks the main thread.
+            takeSharedContent = if (params.size() > 6) {
+                shareContentLoader(get<ShareRouter>(), params.get<String?>(6))
+            } else {
+                null
+            },
         )
     }
     viewModel { (mailboxId: String) -> ScheduledViewModel(get(), get(), get(), mailboxId) }

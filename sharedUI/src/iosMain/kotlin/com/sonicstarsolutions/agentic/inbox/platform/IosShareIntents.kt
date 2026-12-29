@@ -75,7 +75,7 @@ fun ingestShareUrl(rawUrl: String) {
 fun ingestPendingShare() {
     val koin = KoinPlatform.getKoin()
     koin.get<CoroutineScope>().launch(Dispatchers.Main) {
-        val raw = withContext(Dispatchers.IO) { readPendingUrl() }
+        val raw = withContext(Dispatchers.IO) { takePendingUrl() }
         val link = raw?.let { ShareLink.parse(it) }
         if (link != null) ingestParsed(koin, link)
         withContext(Dispatchers.IO) { sweepStaleSessions() }
@@ -104,14 +104,16 @@ private fun shareInboxPath(manager: NSFileManager): String? {
     return "${container.trimEnd('/')}/$SHARE_INBOX_DIR"
 }
 
-private fun readPendingUrl(): String? {
+private fun takePendingUrl(): String? {
     val manager = NSFileManager.defaultManager
     val inbox = shareInboxPath(manager) ?: return null
     val path = "$inbox/$PENDING_SHARE_FILE"
     if (!manager.fileExistsAtPath(path)) return null
-    return NSString.stringWithContentsOfFile(path, encoding = NSUTF8StringEncoding, error = null)
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
+    val raw = NSString.stringWithContentsOfFile(path, encoding = NSUTF8StringEncoding, error = null)
+    // Always consume the file once read attempt: if the extension was killed mid-write or the
+    // contents are corrupted, leaving it would retry the same broken URL on every activation.
+    manager.removeItemAtPath(path, error = null)
+    return raw?.trim()?.takeIf { it.isNotEmpty() }
 }
 
 private fun clearPendingIfMatches(link: ShareLinkContent) {
@@ -121,7 +123,8 @@ private fun clearPendingIfMatches(link: ShareLinkContent) {
     if (!manager.fileExistsAtPath(path)) return
     val pending = NSString.stringWithContentsOfFile(path, encoding = NSUTF8StringEncoding, error = null)
         ?.let { ShareLink.parse(it) }
-    if (pending == link) manager.removeItemAtPath(path, error = null)
+    // Also drop a corrupt/unreadable fallback file; keep only a valid different share.
+    if (pending == null || pending == link) manager.removeItemAtPath(path, error = null)
 }
 
 /** Removes old session folders that no share URL ever claimed (e.g. the extension failed to open). */

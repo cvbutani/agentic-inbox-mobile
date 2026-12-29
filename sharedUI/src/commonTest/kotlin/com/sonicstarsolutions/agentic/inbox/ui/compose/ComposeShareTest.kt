@@ -62,6 +62,7 @@ class ComposeShareTest {
             getMailboxResult = { Result.success(mailbox) }
         },
         domain: String? = null,
+        takeSharedContent: (suspend () -> SharePayload?)? = null,
     ): ComposeViewModel = ComposeViewModel(
         getMailbox = GetMailboxUseCase(mailboxRepository),
         getThread = GetThreadUseCase(FakeThreadRepository()),
@@ -84,7 +85,25 @@ class ComposeShareTest {
         threadId = null,
         domain = domain,
         sharedContent = sharedContent,
+        takeSharedContent = takeSharedContent,
     )
+
+    @Test
+    fun `a restored composer loads its one-shot shared payload once`() = runTest {
+        var loads = 0
+        val viewModel = buildViewModel(
+            sharedContent = null,
+            takeSharedContent = {
+                loads += 1
+                SharePayload(text = "restored share", subject = "Restored")
+            },
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, loads)
+        assertEquals("Restored", viewModel.state.value.subject)
+        assertEquals("restored share", viewModel.state.value.body)
+    }
 
     @Test
     fun `shared text, subject and multiple files prefill a new message`() = runTest {

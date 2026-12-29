@@ -3,11 +3,15 @@ package com.sonicstarsolutions.agentic.inbox.navigation
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.sonicstarsolutions.agentic.inbox.data.local.InMemorySharePayloadStore
+import com.sonicstarsolutions.agentic.inbox.data.local.SharePayloadStore
 import com.sonicstarsolutions.agentic.inbox.di.consumeSharedContent
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.domain.model.SharePayload
 import com.sonicstarsolutions.agentic.inbox.domain.model.SharedFile
 import com.sonicstarsolutions.agentic.inbox.ui.compose.ComposeMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,9 +27,13 @@ class ShareRoutingTest {
         files = listOf(SharedFile("a.pdf", "application/pdf", byteArrayOf(1, 2, 3))),
     )
 
+    /** Unconfined store work runs inline so router behavior is deterministic in unit tests. */
+    private fun router(store: SharePayloadStore = InMemorySharePayloadStore()): ShareRouter =
+        ShareRouter(store, CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined)
+
     @Test
-    fun `the router holds a share until the composer collects it`() {
-        val router = ShareRouter()
+    fun `the router holds a share until the composer collects it`() = runTest {
+        val router = router()
         assertNull(router.pending.value)
 
         router.share(payload)
@@ -38,8 +46,8 @@ class ShareRoutingTest {
     }
 
     @Test
-    fun `a composer consumes shared content for its share id once`() {
-        val router = ShareRouter()
+    fun `a composer consumes shared content for its share id once`() = runTest {
+        val router = router()
         router.share(payload)
         val token = assertNotNull(router.deliverPending())
 
@@ -50,12 +58,12 @@ class ShareRoutingTest {
 
     @Test
     fun `delivering with nothing pending returns null`() {
-        assertNull(ShareRouter().deliverPending())
+        assertNull(router().deliverPending())
     }
 
     @Test
-    fun `a newer share replaces an older one that has not been opened`() {
-        val router = ShareRouter()
+    fun `a newer share replaces an older one that has not been opened`() = runTest {
+        val router = router()
         val older = SharePayload(text = "old")
         val newer = SharePayload(text = "new")
 
@@ -68,7 +76,7 @@ class ShareRoutingTest {
 
     @Test
     fun `consume drops a waiting share`() {
-        val router = ShareRouter()
+        val router = router()
         router.share(payload)
 
         router.consume()
@@ -78,14 +86,14 @@ class ShareRoutingTest {
     }
 
     @Test
-    fun `pending and delivered shares survive a router restart through the payload store`() {
+    fun `pending and delivered shares survive a router restart through the payload store`() = runTest {
         val store = InMemorySharePayloadStore()
-        val first = ShareRouter(store)
+        val first = router(store)
         first.share(payload)
         val token = assertNotNull(first.deliverPending())
 
         // Simulate process death: a new router on the same store restores the handed-off share.
-        val restored = ShareRouter(store)
+        val restored = router(store)
         val recovered = assertNotNull(restored.takeDelivered(token))
         assertEquals("Hello from another app", recovered.text)
         assertEquals(listOf("a.pdf"), recovered.files.map { it.filename })
@@ -95,9 +103,9 @@ class ShareRoutingTest {
     @Test
     fun `an undelivered share survives a router restart`() {
         val store = InMemorySharePayloadStore()
-        ShareRouter(store).share(payload)
+        router(store).share(payload)
 
-        val restored = ShareRouter(store)
+        val restored = router(store)
 
         assertEquals("Hello from another app", restored.pending.value?.text)
     }
