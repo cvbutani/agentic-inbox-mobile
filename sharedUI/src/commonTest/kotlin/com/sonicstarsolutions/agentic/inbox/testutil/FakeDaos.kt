@@ -1,5 +1,9 @@
 package com.sonicstarsolutions.agentic.inbox.testutil
 
+import com.sonicstarsolutions.agentic.inbox.data.local.DraftDao
+import com.sonicstarsolutions.agentic.inbox.data.local.DraftDeletionDao
+import com.sonicstarsolutions.agentic.inbox.data.local.DraftDeletionEntity
+import com.sonicstarsolutions.agentic.inbox.data.local.DraftEntity
 import com.sonicstarsolutions.agentic.inbox.data.local.EmailDao
 import com.sonicstarsolutions.agentic.inbox.data.local.EmailEntity
 import com.sonicstarsolutions.agentic.inbox.data.local.FolderDao
@@ -141,5 +145,64 @@ class FakeOutboxDao : OutboxDao {
                 row
             }
         }
+    }
+}
+
+class FakeDraftDao : DraftDao {
+    private val rows = MutableStateFlow<List<DraftEntity>>(emptyList())
+
+    override suspend fun upsert(draft: DraftEntity) {
+        rows.value = rows.value.filterNot { it.id == draft.id } + draft
+    }
+
+    override suspend fun getById(id: String): DraftEntity? = rows.value.firstOrNull { it.id == id }
+
+    override fun observeForMailbox(mailboxId: String): Flow<List<DraftEntity>> =
+        rows.map { list -> list.filter { it.mailboxId == mailboxId }.sortedByDescending { it.updatedAt } }
+
+    override suspend fun pendingForMailbox(mailboxId: String): List<DraftEntity> =
+        rows.value.filter { it.mailboxId == mailboxId && it.pendingSync && !it.syncConflict }.sortedBy { it.updatedAt }
+
+    override suspend fun pendingForSync(): List<DraftEntity> =
+        rows.value.filter { it.pendingSync && !it.syncConflict }.sortedBy { it.updatedAt }
+
+    override suspend fun markSynced(id: String, updatedAt: Long) {
+        rows.value = rows.value.map { row ->
+            if (row.id == id && row.updatedAt <= updatedAt) {
+                row.copy(pendingSync = false, serverSynced = true, syncConflict = false)
+            } else {
+                row
+            }
+        }
+    }
+
+    override suspend fun markSyncConflict(id: String, updatedAt: Long) {
+        rows.value = rows.value.map { row ->
+            if (row.id == id && row.updatedAt == updatedAt) row.copy(pendingSync = false, syncConflict = true) else row
+        }
+    }
+
+    override suspend fun deleteById(id: String) {
+        rows.value = rows.value.filterNot { it.id == id }
+    }
+}
+
+class FakeDraftDeletionDao : DraftDeletionDao {
+    private val rows = MutableStateFlow<List<DraftDeletionEntity>>(emptyList())
+
+    override suspend fun upsert(deletion: DraftDeletionEntity) {
+        rows.value = rows.value.filterNot { it.draftId == deletion.draftId } + deletion
+    }
+
+    override suspend fun getForMailbox(mailboxId: String): List<DraftDeletionEntity> =
+        rows.value.filter { it.mailboxId == mailboxId }.sortedBy { it.draftId }
+
+    override suspend fun getAll(): List<DraftDeletionEntity> = rows.value.sortedBy { it.draftId }
+
+    override suspend fun countForDraft(draftId: String): Int =
+        rows.value.count { it.draftId == draftId }
+
+    override suspend fun deleteById(draftId: String) {
+        rows.value = rows.value.filterNot { it.draftId == draftId }
     }
 }

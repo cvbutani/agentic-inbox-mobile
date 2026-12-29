@@ -5,6 +5,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.BulkOutcome
 import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
 import com.sonicstarsolutions.agentic.inbox.domain.model.Credentials
 import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
+import com.sonicstarsolutions.agentic.inbox.domain.model.PendingDraftDeletion
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailAttachment
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailDetail
 import com.sonicstarsolutions.agentic.inbox.domain.model.EmailPage
@@ -446,6 +447,41 @@ class DemoDraftRepository : DraftRepository {
     override suspend fun delete(id: String) {
         demoDrafts.update { list -> list.filterNot { it.id == id } }
     }
+    override suspend fun pendingForMailbox(mailboxId: String): List<Draft> = emptyList()
+    override suspend fun pendingForSync(): List<Draft> = emptyList()
+    override suspend fun markSynced(id: String, updatedAt: Long) {
+        demoDrafts.update { list ->
+            list.map {
+                if (it.id == id && it.updatedAt <= updatedAt) {
+                    it.copy(pendingSync = false, serverSynced = true, syncConflict = false)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+    override suspend fun markSyncConflict(id: String, updatedAt: Long) {
+        demoDrafts.update { list ->
+            list.map {
+                if (it.id == id && it.updatedAt == updatedAt) {
+                    it.copy(pendingSync = false, syncConflict = true)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+    private val deletions = mutableListOf<PendingDraftDeletion>()
+    override suspend fun queueDeletion(mailboxId: String, draftId: String) {
+        if (deletions.none { it.draftId == draftId }) deletions += PendingDraftDeletion(mailboxId, draftId)
+    }
+    override suspend fun clearDeletion(draftId: String) {
+        deletions.removeAll { it.draftId == draftId }
+    }
+    override suspend fun pendingDeletions(mailboxId: String): List<PendingDraftDeletion> =
+        deletions.filter { it.mailboxId == mailboxId }
+    override suspend fun allPendingDeletions(): List<PendingDraftDeletion> = deletions.toList()
+    override suspend fun isDeletionQueued(draftId: String): Boolean = deletions.any { it.draftId == draftId }
 }
 
 class DemoAttachmentRepository : AttachmentRepository {

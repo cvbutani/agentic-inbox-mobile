@@ -1,9 +1,12 @@
 package com.sonicstarsolutions.agentic.inbox.data.repository
 
 import com.sonicstarsolutions.agentic.inbox.data.local.DraftDao
+import com.sonicstarsolutions.agentic.inbox.data.local.DraftDeletionDao
+import com.sonicstarsolutions.agentic.inbox.data.local.DraftDeletionEntity
 import com.sonicstarsolutions.agentic.inbox.data.local.DraftEntity
 import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeAttachment
 import com.sonicstarsolutions.agentic.inbox.domain.model.Draft
+import com.sonicstarsolutions.agentic.inbox.domain.model.PendingDraftDeletion
 import com.sonicstarsolutions.agentic.inbox.domain.repository.DraftRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -19,6 +22,7 @@ import kotlin.io.encoding.Base64
 
 class DraftRepositoryImpl(
     private val draftDao: DraftDao,
+    private val deletionDao: DraftDeletionDao,
 ) : DraftRepository {
 
     override suspend fun save(draft: Draft) = draftDao.upsert(draft.toEntity())
@@ -29,6 +33,29 @@ class DraftRepositoryImpl(
         draftDao.observeForMailbox(mailboxId).map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun delete(id: String) = draftDao.deleteById(id)
+
+    override suspend fun pendingForMailbox(mailboxId: String): List<Draft> =
+        draftDao.pendingForMailbox(mailboxId).map { it.toDomain() }
+
+    override suspend fun pendingForSync(): List<Draft> =
+        draftDao.pendingForSync().map { it.toDomain() }
+
+    override suspend fun markSynced(id: String, updatedAt: Long) = draftDao.markSynced(id, updatedAt)
+
+    override suspend fun markSyncConflict(id: String, updatedAt: Long) = draftDao.markSyncConflict(id, updatedAt)
+
+    override suspend fun queueDeletion(mailboxId: String, draftId: String) =
+        deletionDao.upsert(DraftDeletionEntity(draftId = draftId, mailboxId = mailboxId))
+
+    override suspend fun clearDeletion(draftId: String) = deletionDao.deleteById(draftId)
+
+    override suspend fun pendingDeletions(mailboxId: String): List<PendingDraftDeletion> =
+        deletionDao.getForMailbox(mailboxId).map { PendingDraftDeletion(it.mailboxId, it.draftId) }
+
+    override suspend fun allPendingDeletions(): List<PendingDraftDeletion> =
+        deletionDao.getAll().map { PendingDraftDeletion(it.mailboxId, it.draftId) }
+
+    override suspend fun isDeletionQueued(draftId: String): Boolean = deletionDao.countForDraft(draftId) > 0
 }
 
 /** Files are kept with the draft row as base64 JSON, so a resumed draft always has its bytes.
@@ -76,6 +103,9 @@ private fun Draft.toEntity(): DraftEntity = DraftEntity(
     threadId = threadId,
     updatedAt = updatedAt,
     attachmentsJson = encodeAttachments(attachments),
+    serverSynced = serverSynced,
+    pendingSync = pendingSync,
+    syncConflict = syncConflict,
 )
 
 private fun DraftEntity.toDomain(): Draft = Draft(
@@ -92,4 +122,7 @@ private fun DraftEntity.toDomain(): Draft = Draft(
     updatedAt = updatedAt,
     attachments = decodeAttachments(attachmentsJson),
     attachmentsPersisted = attachmentsJson != null,
+    serverSynced = serverSynced,
+    pendingSync = pendingSync,
+    syncConflict = syncConflict,
 )

@@ -39,6 +39,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveDraftsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveLiveUpdatesUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RenameFolderUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SetEmailStarredUseCase
+import com.sonicstarsolutions.agentic.inbox.domain.usecase.SyncDraftUseCase
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.debounce
@@ -105,15 +106,21 @@ data class InboxUiState(
     /** True while either local filter hides rows. */
     val filtering: Boolean get() = unreadOnly || labelFilter != null
 
-    /** [emails] after the local filters — what the list actually draws. */
+    /** [emails] after the local filters - what the list actually draws. In the Drafts folder,
+     * server rows whose id matches a local draft are hidden because the local row is the same
+     * draft (the Room copy is what carries offline edits and resumes the composer). */
     val visibleEmails: List<EmailSummary>
-        get() = if (!filtering) emails else emails.filter { email ->
-            (!unreadOnly || email.isUnread()) && (labelFilter == null || email.labels.any { it.id == labelFilter.id })
+        get() {
+            val base = if (!filtering) emails else emails.filter { email ->
+                (!unreadOnly || email.isUnread()) && (labelFilter == null || email.labels.any { it.id == labelFilter.id })
+            }
+            if (!showingDrafts || drafts.isEmpty()) return base
+            val localIds = drafts.mapTo(mutableSetOf()) { it.id }
+            return base.filterNot { it.id in localIds }
         }
 
     /** In the Drafts folder the list shows local drafts above whatever the server reports for
-     * that folder — drafts written here never sync (see [Draft]), so both have to be shown for
-     * the folder to be honest about what's in it. */
+     * that folder; the server rows for the same ids are filtered out of [visibleEmails]. */
     val showingDrafts: Boolean
         get() = currentFolder.id == SystemFolders.DRAFT
 
@@ -167,6 +174,8 @@ class InboxViewModel(
     private val observeOutbox: ObserveOutboxUseCase? = null,
     private val processOutbox: ProcessOutboxUseCase? = null,
     private val deleteOutbox: DeleteOutboxMessageUseCase? = null,
+    /** Retries drafts whose autosave happened offline; null in local-only tests. */
+    private val syncPendingDrafts: SyncDraftUseCase? = null,
     private val getDomainEmails: GetDomainEmailsUseCase,
     private val getDomainFolders: GetDomainFoldersUseCase,
     private val observeDomainLiveUpdates: ObserveDomainLiveUpdatesUseCase,
@@ -199,6 +208,7 @@ class InboxViewModel(
         loadLabels()
         observeDrafts()
         observeOutboxMessages()
+        syncDrafts()
     }
 
     private fun observeOutboxMessages() {
@@ -213,6 +223,15 @@ class InboxViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * Pushes draft edits queued while offline across every mailbox, including while browsing the
+     * merged All inboxes view. Safe to call often: failures stay queued.
+     */
+    private fun syncDrafts() {
+        val sync = syncPendingDrafts ?: return
+        viewModelScope.launch { sync.syncAllPending() }
     }
 
     /** [requestPage], and when it is the top of the Inbox, record that the user has now seen it. */
@@ -364,6 +383,7 @@ class InboxViewModel(
                 }
             }
         }
+        syncDrafts()
         _state.update { it.copy(refreshing = true, errorMessage = null) }
         // The drawer's counts are as stale as the list is, so a refresh reloads both.
         loadFolders()

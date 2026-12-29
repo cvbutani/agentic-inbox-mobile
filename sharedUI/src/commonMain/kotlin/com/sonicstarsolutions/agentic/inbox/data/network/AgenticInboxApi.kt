@@ -6,6 +6,8 @@ import com.sonicstarsolutions.agentic.inbox.data.network.dto.ConfigDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.ContactsResponseDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.CreateMailboxDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.DomainSettingsDto
+import com.sonicstarsolutions.agentic.inbox.data.network.dto.DraftRequestDto
+import com.sonicstarsolutions.agentic.inbox.data.network.dto.DraftResponseDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.EmailFullDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.UpdateDomainSettingsDto
 import com.sonicstarsolutions.agentic.inbox.data.network.dto.EmailPageDto
@@ -153,6 +155,20 @@ interface AgenticInboxApi {
         @Path("mailboxId") mailboxId: String,
         @Path("emailId") emailId: String,
     )
+
+    /** Create a draft, or upsert it when [DraftRequestDto.draftId] is set to the local draft id. */
+    @POST("/api/v1/mailboxes/{mailboxId}/drafts")
+    suspend fun createDraft(
+        @Path("mailboxId") mailboxId: String,
+        @Body body: DraftRequestDto,
+    ): DraftResponseDto
+
+    @PUT("/api/v1/mailboxes/{mailboxId}/drafts/{draftId}")
+    suspend fun updateDraft(
+        @Path("mailboxId") mailboxId: String,
+        @Path("draftId") draftId: String,
+        @Body body: DraftRequestDto,
+    ): DraftResponseDto
 
     @POST("/api/v1/mailboxes/{mailboxId}/emails/schedule")
     suspend fun scheduleEmail(

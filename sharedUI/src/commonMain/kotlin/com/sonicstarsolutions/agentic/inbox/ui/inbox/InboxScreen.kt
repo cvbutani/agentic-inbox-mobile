@@ -1310,6 +1310,19 @@ private fun DraftListItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            val syncLabel = when {
+                draft.syncConflict -> "Changed on server - kept on this device"
+                !draft.pendingSync -> null
+                draft.attachments.isNotEmpty() -> "Stored on this device - attachments don't sync yet"
+                else -> "Waiting to sync"
+            }
+            syncLabel?.let { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         IconButton(onClick = onDelete) {
             Icon(
