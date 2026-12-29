@@ -153,6 +153,7 @@ class ComposeRichTextTest {
             <a href="javascript:alert(2)" onclick="evil()">bad</a>
             <a href="https://example.dev" style="color: red">good</a>
             <img src="data:image/png;base64,AA" onerror="evil()">
+            <img src="data:image/svg+xml;base64,PHN2Zz48c2NyaXB0PjE8L3NjcmlwdD48L3N2Zz4=">
             <iframe src="https://evil.dev"></iframe>
             <span style="background: url(javascript:alert(3))">styled</span>
         """.trimIndent()
@@ -168,5 +169,6 @@ class ComposeRichTextTest {
         assertFalse(clean.contains("<iframe"), clean)
         assertTrue(clean.contains("<a href=\"https://example.dev\" style=\"color: red\">good</a>"), clean)
         assertTrue(clean.contains("<img src=\"data:image/png;base64,AA\">"), clean)
+        assertFalse(clean.contains("svg+xml"), clean)
     }
 }

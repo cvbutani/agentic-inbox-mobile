@@ -259,11 +259,20 @@ fun ComposeScreen(
             )
             val nextField = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) })
             var bodyField by remember { mutableStateOf(TextFieldValue(state.body)) }
+            // Values the editor has handed to the ViewModel but whose state echo may not have
+            // arrived yet. A state value equal to one of these is an echo, not an external change.
+            val emittedBodies = remember { ArrayDeque<String>() }
             // External body changes (prefill arriving, sender signature swap) replace the editor
-            // text; ordinary typing updates both in step and keeps the cursor where it was.
+            // text; ordinary typing echoes are ignored so fast typing never loses characters or
+            // jumps the cursor to the end.
             LaunchedEffect(state.body) {
-                if (bodyField.text != state.body) {
-                    bodyField = TextFieldValue(state.body, selection = TextRange(state.body.length))
+                val current = state.body
+                val emittedIndex = emittedBodies.indexOf(current)
+                if (emittedIndex >= 0) {
+                    emittedBodies.removeAt(emittedIndex)
+                } else if (bodyField.text != current) {
+                    emittedBodies.clear()
+                    bodyField = TextFieldValue(current, selection = TextRange(current.length))
                 }
             }
             val applyFormatting: (RichTextAction) -> Unit = { action ->
@@ -274,6 +283,8 @@ fun ComposeScreen(
                     bodyField.selection.end,
                 )
                 bodyField = TextFieldValue(result.text, TextRange(result.selectionStart, result.selectionEnd))
+                emittedBodies.addLast(result.text)
+                while (emittedBodies.size > 32) emittedBodies.removeFirst()
                 viewModel.onBodyChanged(result.text)
             }
 
@@ -399,7 +410,11 @@ fun ComposeScreen(
                     value = bodyField,
                     onValueChange = { value ->
                         bodyField = value
-                        if (value.text != state.body) viewModel.onBodyChanged(value.text)
+                        if (value.text != state.body) {
+                            emittedBodies.addLast(value.text)
+                            while (emittedBodies.size > 32) emittedBodies.removeFirst()
+                            viewModel.onBodyChanged(value.text)
+                        }
                     },
                     placeholder = { Text("Compose email") },
                     colors = borderlessFieldColors(),

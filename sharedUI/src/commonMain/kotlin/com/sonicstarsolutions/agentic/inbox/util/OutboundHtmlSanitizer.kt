@@ -98,7 +98,10 @@ object OutboundHtmlSanitizer {
             lower.startsWith("http://") || lower.startsWith("https://") -> trimmed
             allowMailto && lower.startsWith("mailto:") -> trimmed
             allowCid && lower.startsWith("cid:") -> trimmed
-            allowDataImage && lower.startsWith("data:image/") -> trimmed
+            allowDataImage && lower.startsWith("data:image/png;") -> trimmed
+            allowDataImage && lower.startsWith("data:image/jpeg;") -> trimmed
+            allowDataImage && lower.startsWith("data:image/gif;") -> trimmed
+            allowDataImage && lower.startsWith("data:image/webp;") -> trimmed
             else -> null
         }
     }
