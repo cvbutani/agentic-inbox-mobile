@@ -37,7 +37,6 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.MarkInboxSeenUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.MoveEmailUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveDraftsUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveLiveUpdatesUseCase
-import com.sonicstarsolutions.agentic.inbox.domain.usecase.OutboxRetryPendingException
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.RenameFolderUseCase
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.SetEmailStarredUseCase
 import kotlinx.coroutines.FlowPreview
@@ -263,9 +262,7 @@ class InboxViewModel(
                 val result = process.send(message)
                 if (result.isFailure) {
                     val failure = result.exceptionOrNull()
-                    if (failure !is OutboxRetryPendingException) {
-                        _state.update { it.copy(errorMessage = failure?.message ?: failure?.let { it::class.simpleName } ?: "Retry failed") }
-                    }
+                    _state.update { it.copy(errorMessage = failure?.message ?: failure?.let { it::class.simpleName } ?: "Retry failed") }
                 }
             } catch (e: CancellationException) {
                 throw e

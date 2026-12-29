@@ -72,6 +72,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -379,6 +380,24 @@ class InboxViewModelTest {
         advanceUntilIdle()
 
         assertEquals("offline", viewModel.state.value.errorMessage)
+    }
+
+    @Test
+    fun `retrying before the Retry-After deadline shows when retry is available`() = runTest {
+        val outbox = FakeOutboxRepository(
+            initial = listOf(outboxMessage().copy(retryAtEpochMillis = 9_999_999_999_999L)),
+        )
+        val repository = FakeEmailRepository()
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+
+        viewModel.retryOutbox(viewModel.state.value.outbox.single())
+        advanceUntilIdle()
+
+        val message = viewModel.state.value.errorMessage
+        assertNotNull(message)
+        assertTrue(message.startsWith("Retry available in ") && message.endsWith(" seconds"))
+        assertTrue(repository.sendCalls.isEmpty())
     }
 
     @Test
