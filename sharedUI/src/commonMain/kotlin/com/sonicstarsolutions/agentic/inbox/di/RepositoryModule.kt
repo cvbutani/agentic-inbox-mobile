@@ -7,7 +7,9 @@ import com.sonicstarsolutions.agentic.inbox.data.repository.BadgeSyncingFolderRe
 import com.sonicstarsolutions.agentic.inbox.data.repository.ConnectionRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.CredentialsRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.DraftRepositoryImpl
+import com.sonicstarsolutions.agentic.inbox.data.repository.DraftSyncCapability
 import com.sonicstarsolutions.agentic.inbox.data.repository.DraftSyncRepositoryImpl
+import com.sonicstarsolutions.agentic.inbox.data.repository.ServerCapabilities
 import com.sonicstarsolutions.agentic.inbox.data.repository.EmailRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.FolderRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.ContactRepositoryImpl
@@ -77,7 +79,8 @@ val repositoryModule = module {
     single<ContactRepository> { ContactRepositoryImpl(get()) }
     single<ThreadRepository> { ThreadRepositoryImpl(get()) }
     single<DraftRepository> { DraftRepositoryImpl(get(), get()) }
-    single<DraftSyncRepository> { DraftSyncRepositoryImpl(get()) }
+    single<DraftSyncCapability> { ServerCapabilities(get()) }
+    single<DraftSyncRepository> { DraftSyncRepositoryImpl(get(), get()) }
     single<OutboxRepository> { OutboxRepositoryImpl(get()) }
     single<ConnectionRepository> { ConnectionRepositoryImpl(get()) }
     single<ImportRepository> { ImportRepositoryImpl(get()) }

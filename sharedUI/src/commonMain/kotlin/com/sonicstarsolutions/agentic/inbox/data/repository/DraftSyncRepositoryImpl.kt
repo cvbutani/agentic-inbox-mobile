@@ -10,15 +10,25 @@ import io.ktor.client.plugins.ResponseException
 
 class DraftSyncRepositoryImpl(
     private val api: AgenticInboxApi,
+    private val capabilities: DraftSyncCapability,
 ) : DraftSyncRepository {
+
+    private suspend fun unsupported(): Result<Unit>? =
+        if (capabilities.draftsSupported()) {
+            null
+        } else {
+            Result.failure(IllegalStateException("Server doesn't support draft sync yet"))
+        }
 
     override suspend fun create(mailboxId: String, draft: Draft): Result<Unit> {
         draft.attachmentSyncError()?.let { return it }
+        unsupported()?.let { return it }
         return safeApiCall { api.createDraft(mailboxId, draft.toRequestDto(includeDraftId = true)) }.map {}
     }
 
     override suspend fun update(mailboxId: String, draft: Draft): Result<Unit> {
         draft.attachmentSyncError()?.let { return it }
+        unsupported()?.let { return it }
         val updated = safeApiCall { api.updateDraft(mailboxId, draft.id, draft.toRequestDto(includeDraftId = false)) }
         // 404: the server draft was deleted on the web (or by the agent) while this device held
         // offline edits. Recreate it through the idempotent POST upsert instead of retrying a
@@ -58,7 +68,8 @@ private fun Draft.toRequestDto(includeDraftId: Boolean): DraftRequestDto {
         bcc = bcc.trim().ifBlank { null },
         subject = subject,
         body = body,
-        inReplyTo = originalEmailId?.trim()?.takeIf { isReply && it.isNotBlank() },
+        // Legacy EDIT_DRAFT rows stored the draft's own id here; never send a self-reference.
+        inReplyTo = originalEmailId?.trim()?.takeIf { isReply && it.isNotBlank() && it != id },
         threadId = threadId?.trim()?.takeIf { isReply && it.isNotBlank() },
         draftId = id.takeIf { includeDraftId },
     )

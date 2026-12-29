@@ -8,6 +8,20 @@ import kotlinx.serialization.json.JsonElement
 data class ConfigDto(
     @SerialName("domains") val domains: List<String> = emptyList(),
     @SerialName("emailAddresses") val emailAddresses: List<String> = emptyList(),
+    /** Optional capability discovery; older public Workers return only domains/emailAddresses. */
+    @SerialName("features") val features: ServerFeaturesDto? = null,
+) {
+    /**
+     * The public Worker predates the `features` object and already ships the draft routes, so a
+     * missing `features` object keeps drafts enabled. Once a deployment advertises `features`,
+     * draft sync must be explicitly enabled there.
+     */
+    val draftsSupported: Boolean get() = features?.drafts ?: true
+}
+
+@Serializable
+data class ServerFeaturesDto(
+    @SerialName("drafts") val drafts: Boolean = false,
 )
 
 @Serializable

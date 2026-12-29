@@ -154,6 +154,42 @@ class ComposeDraftSyncTest {
     }
 
     @Test
+    fun `a legacy resumed EDIT_DRAFT self-reference is ignored when sending`() = runTest {
+        val legacy = Draft(
+            id = "d1",
+            mailboxId = "mb1",
+            to = "bob@example.dev",
+            subject = "Re: Hello",
+            body = "edited draft",
+            mode = "EDIT_DRAFT",
+            originalEmailId = "d1",
+            threadId = "t1",
+            updatedAt = 10L,
+            serverSynced = true,
+            pendingSync = true,
+        )
+        val drafts = FakeDraftRepository(initial = listOf(legacy))
+        val remote = FakeDraftSyncRepository()
+        val emails = FakeEmailRepository()
+        val viewModel = buildViewModel(
+            mode = ComposeMode.EDIT_DRAFT,
+            emailId = "d1",
+            threadId = "t1",
+            draftId = "d1",
+            drafts = drafts,
+            remote = remote,
+            emailRepository = emails,
+        )
+        advanceUntilIdle()
+
+        viewModel.send()
+        advanceUntilIdle()
+
+        assertTrue(emails.replyCalls.isEmpty())
+        assertEquals(1, emails.sendCalls.size)
+    }
+
+    @Test
     fun `reopening a synced draft refreshes it from the server so web edits are not overwritten`() = runTest {
         val stale = Draft(
             id = "d1",

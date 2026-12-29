@@ -47,6 +47,11 @@ class DraftSyncRepositoryImplTest {
 
     private val json = headersOf(HttpHeaders.ContentType, "application/json")
 
+    private val supported = DraftSyncCapability { true }
+
+    private fun repository(engine: MockEngine, capability: DraftSyncCapability = supported) =
+        DraftSyncRepositoryImpl(apiFor(engine), capability)
+
     private fun draft(
         id: String = "d1",
         mode: String = "NEW",
@@ -77,7 +82,7 @@ class DraftSyncRepositoryImplTest {
             respond("""{"id":"d1","status":"draft","subject":"Hello","recipient":"bob@example.dev","date":"2026-12-01T00:00:00Z"}""", HttpStatusCode.Created, json)
         }
 
-        val result = DraftSyncRepositoryImpl(apiFor(engine)).create("mb1", draft())
+        val result = repository(engine).create("mb1", draft())
 
         assertTrue(result.isSuccess)
         val request = engine.requestHistory.single()
@@ -99,7 +104,7 @@ class DraftSyncRepositoryImplTest {
             respond("""{"id":"d1","status":"draft","subject":"Hello","recipient":"bob@example.dev","date":"2026-12-01T00:00:00Z"}""", HttpStatusCode.OK, json)
         }
 
-        val result = DraftSyncRepositoryImpl(apiFor(engine)).update("mb1", draft(serverSynced = true))
+        val result = repository(engine).update("mb1", draft(serverSynced = true))
 
         assertTrue(result.isSuccess)
         val request = engine.requestHistory.single()
@@ -121,7 +126,7 @@ class DraftSyncRepositoryImplTest {
             }
         }
 
-        val result = DraftSyncRepositoryImpl(apiFor(engine)).update("mb1", draft(serverSynced = true))
+        val result = repository(engine).update("mb1", draft(serverSynced = true))
 
         assertTrue(result.isSuccess)
         assertEquals(listOf(HttpMethod.Put, HttpMethod.Post), engine.requestHistory.map { it.method })
@@ -144,7 +149,7 @@ class DraftSyncRepositoryImplTest {
             }
         }
 
-        val result = DraftSyncRepositoryImpl(apiFor(engine)).update("mb1", draft(serverSynced = true))
+        val result = repository(engine).update("mb1", draft(serverSynced = true))
 
         assertTrue(result.isSuccess)
         assertEquals(listOf(HttpMethod.Put, HttpMethod.Post), engine.requestHistory.map { it.method })
@@ -155,7 +160,7 @@ class DraftSyncRepositoryImplTest {
         val replyEngine = MockEngine {
             respond("""{"id":"d1","status":"draft","subject":"Re: Hello","recipient":"bob@example.dev","date":"2026-12-01T00:00:00Z"}""", HttpStatusCode.Created, json)
         }
-        DraftSyncRepositoryImpl(apiFor(replyEngine)).create(
+        repository(replyEngine).create(
             "mb1",
             draft(mode = "REPLY", originalEmailId = "e1", threadId = "t1"),
         )
@@ -166,7 +171,7 @@ class DraftSyncRepositoryImplTest {
         val forwardEngine = MockEngine {
             respond("""{"id":"d2","status":"draft","subject":"Fwd: Hello","recipient":"bob@example.dev","date":"2026-12-01T00:00:00Z"}""", HttpStatusCode.Created, json)
         }
-        DraftSyncRepositoryImpl(apiFor(forwardEngine)).create(
+        repository(forwardEngine).create(
             "mb1",
             draft(id = "d2", mode = "FORWARD", originalEmailId = "e1", threadId = "t1"),
         )
@@ -181,7 +186,7 @@ class DraftSyncRepositoryImplTest {
             respond("""{"id":"agent-draft","status":"draft","subject":"Re: Hello","recipient":"bob@example.dev","date":"2026-12-01T00:00:00Z"}""", HttpStatusCode.OK, json)
         }
 
-        val result = DraftSyncRepositoryImpl(apiFor(engine)).update(
+        val result = repository(engine).update(
             "mb1",
             draft(id = "agent-draft", mode = "EDIT_DRAFT", serverSynced = true, originalEmailId = "orig1", threadId = "t1"),
         )
@@ -200,7 +205,7 @@ class DraftSyncRepositoryImplTest {
         val withFile = draft().copy(
             attachments = listOf(ComposeAttachment("notes.txt", "text/plain", "hello".encodeToByteArray())),
         )
-        val repository = DraftSyncRepositoryImpl(apiFor(engine))
+        val repository = repository(engine)
 
         val create = repository.create("mb1", withFile)
         val update = repository.update("mb1", withFile.copy(id = "d1", serverSynced = true))
@@ -211,10 +216,66 @@ class DraftSyncRepositoryImplTest {
     }
 
     @Test
+    fun `legacy EDIT_DRAFT self-reference is never sent as in_reply_to`() = runTest {
+        val engine = MockEngine {
+            respond(
+                """{"id":"d1","status":"draft","subject":"Hello","recipient":"bob@example.dev","date":"2026-12-01T00:00:00Z"}""",
+                HttpStatusCode.OK,
+                json,
+            )
+        }
+
+        val result = repository(engine).update(
+            "mb1",
+            draft(id = "d1", mode = "EDIT_DRAFT", serverSynced = true, originalEmailId = "d1", threadId = "t1"),
+        )
+
+        assertTrue(result.isSuccess)
+        val body = bodyJson(engine)
+        assertFalse("in_reply_to" in body)
+        assertEquals("t1", body["thread_id"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `draft pushes are skipped when the server config disables drafts`() = runTest {
+        val engine = MockEngine { respond("unexpected", HttpStatusCode.InternalServerError) }
+        val repository = DraftSyncRepositoryImpl(apiFor(engine), DraftSyncCapability { false })
+
+        val create = repository.create("mb1", draft())
+        val update = repository.update("mb1", draft(serverSynced = true))
+
+        assertTrue(create.isFailure)
+        assertTrue(update.isFailure)
+        assertTrue(engine.requestHistory.isEmpty())
+    }
+
+    @Test
+    fun `server capabilities honor features drafts and default to enabled without a features object`() = runTest {
+        fun configApi(body: String): AgenticInboxApi =
+            apiFor(MockEngine { respond(body, HttpStatusCode.OK, json) })
+
+        assertFalse(
+            ServerCapabilities(
+                configApi("""{"domains":[],"emailAddresses":[],"features":{"drafts":false}}"""),
+            ).draftsSupported(),
+        )
+        assertTrue(
+            ServerCapabilities(
+                configApi("""{"domains":[],"emailAddresses":[],"features":{"drafts":true}}"""),
+            ).draftsSupported(),
+        )
+        assertTrue(
+            ServerCapabilities(
+                configApi("""{"domains":[],"emailAddresses":[]}"""),
+            ).draftsSupported(),
+        )
+    }
+
+    @Test
     fun `deleting a draft deletes its email row`() = runTest {
         val engine = MockEngine { respond("", HttpStatusCode.NoContent) }
 
-        val result = DraftSyncRepositoryImpl(apiFor(engine)).delete("mb1", "d1")
+        val result = repository(engine).delete("mb1", "d1")
 
         assertTrue(result.isSuccess)
         val request = engine.requestHistory.single()
@@ -228,7 +289,7 @@ class DraftSyncRepositoryImplTest {
             respond("""{"error":"That id belongs to a message that is not a draft"}""", HttpStatusCode.Conflict, json)
         }
 
-        val failure = DraftSyncRepositoryImpl(apiFor(engine))
+        val failure = repository(engine)
             .update("mb1", draft(id = "e1", serverSynced = true)).exceptionOrNull()
 
         assertTrue(failure is ApiException)

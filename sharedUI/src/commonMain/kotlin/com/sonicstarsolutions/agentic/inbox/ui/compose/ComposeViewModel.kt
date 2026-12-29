@@ -207,7 +207,9 @@ class ComposeViewModel(
                 serverDraftExists = resumed.serverSynced
                 lastDraftTimestamp = resumed.updatedAt
                 if (mode == ComposeMode.EDIT_DRAFT) {
-                    editDraftInReplyTo = resumed.originalEmailId
+                    // Legacy rows stored the draft's own id as originalEmailId; that is never a
+                    // real in-reply-to target.
+                    editDraftInReplyTo = resumed.originalEmailId?.takeIf { it != resumed.id }
                     editDraftThreadId = resumed.threadId
                 }
                 _state.update {
@@ -255,7 +257,8 @@ class ComposeViewModel(
             bcc = remote.bcc.orEmpty(),
             subject = remote.subject,
             body = editableBody(remote.body ?: draft.body),
-            originalEmailId = remote.inReplyTo ?: draft.originalEmailId,
+            originalEmailId = remote.inReplyTo?.takeIf { it != draft.id }
+                ?: draft.originalEmailId?.takeIf { it != draft.id },
             threadId = remote.threadId ?: draft.threadId,
         )
         saveDraftUseCase(refreshed)
@@ -352,7 +355,7 @@ class ComposeViewModel(
                             // quote or re-prefix. The body still converts to editable text: server
                             // drafts (the Worker's AI writes these) are HTML, and the composer is
                             // a plain TextField - raw markup would make the user edit angle brackets.
-                            editDraftInReplyTo = original.inReplyTo
+                            editDraftInReplyTo = original.inReplyTo?.takeIf { it != original.id }
                             editDraftThreadId = original.threadId ?: threadId
                             serverDraftExists = true
                             PrefilledFields(
