@@ -1,0 +1,7 @@
+[pr_reviewer]
+extra_instructions = """
+Context: Kotlin Multiplatform / Compose Multiplatform mobile app (Android + iOS) talking to the Cloudflare Worker backend.
+Focus on: coroutine/Flow cancellation and lifecycle, Compose state/recomposition issues, Android/iOS parity, serialization and API backward compatibility, offline/error states, and accessibility.
+Ignore generated build files, fastlane metadata, and version bumps.
+"""
+num_max_findings = 5

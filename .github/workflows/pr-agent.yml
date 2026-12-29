@@ -1,0 +1,129 @@
+# PR-Agent setup with two provider options:
+#   - opencode_go (default): OpenCode Go -> default model opencode_go/deepseek-v4.1-flash
+#   - openrouter: OpenRouter -> default model openrouter/nvidia/nemotron-3.5-super-vl:free
+#
+# Required secrets (add the ones for the provider(s) you want to use):
+#   OPENCODE_API_KEY    - OpenCode Go API key (oc_sk_...)
+#   OPENROUTER_API_KEY  - OpenRouter API key
+#
+# Automatic PR reviews and /commands use repository variables:
+#   PR_AGENT_PROVIDER - "opencode_go" (default) or "openrouter"
+#   PR_AGENT_MODEL    - optional model override for the selected provider
+#
+# Manual runs: Actions -> PR Agent -> Run workflow (choose provider, optional model, PR number).
+
+name: PR Agent
+
+on:
+  # pull_request_target (not pull_request) so fork PRs receive repository secrets.
+  # PR-Agent uses the GitHub API and never checks out PR code.
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, synchronize]
+  issue_comment:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number to review"
+        type: string
+        required: true
+      provider:
+        description: "LLM provider for this run"
+        type: choice
+        default: opencode_go
+        options:
+          - opencode_go
+          - openrouter
+      model:
+        description: "Model override (leave empty to use the provider's default)"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  pr_agent_job:
+    name: PR Agent
+    if: ${{ github.event.sender.type != 'Bot' && (github.event_name != 'issue_comment' || github.event.issue.pull_request != null) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Resolve provider and model
+        id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PROVIDER: ${{ inputs.provider }}
+          INPUT_MODEL: ${{ inputs.model }}
+          INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+          VAR_PROVIDER: ${{ vars.PR_AGENT_PROVIDER }}
+          VAR_MODEL: ${{ vars.PR_AGENT_MODEL }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if ! printf '%s' "$INPUT_PR_NUMBER" | grep -Eq '^[0-9]+$'; then
+              echo "::error::pr_number must be a numeric pull request number."
+              exit 1
+            fi
+            PROVIDER="${INPUT_PROVIDER:-opencode_go}"
+            MODEL_OVERRIDE="$INPUT_MODEL"
+          else
+            PROVIDER="${VAR_PROVIDER:-opencode_go}"
+            MODEL_OVERRIDE="$VAR_MODEL"
+          fi
+
+          case "$PROVIDER" in
+            opencode_go)
+              DEFAULT_MODEL="opencode_go/deepseek-v4.1-flash"
+              ;;
+            openrouter)
+              DEFAULT_MODEL="openrouter/nvidia/nemotron-3.5-super-vl:free"
+              ;;
+            *)
+              echo "::error::Unsupported provider '$PROVIDER'. Use 'opencode_go' or 'openrouter'."
+              exit 1
+              ;;
+          esac
+
+          MODEL="${MODEL_OVERRIDE:-$DEFAULT_MODEL}"
+          echo "provider=$PROVIDER" >> "$GITHUB_OUTPUT"
+          echo "model=$MODEL" >> "$GITHUB_OUTPUT"
+          echo "PR-Agent will use provider '$PROVIDER' with model '$MODEL'"
+
+      - name: PR Agent (automatic reviews and PR comments)
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        uses: the-pr-agent/pr-agent@main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          config.model: ${{ steps.resolve.outputs.model }}
+          config.fallback_models: '[]'
+          # Sends x-opencode-session per PR (required by OpenCode Go, helps prompt caching).
+          LITELLM.ADD_SESSION_ID_TO_REQUESTS: "true"
+          github_action_config.auto_review: "true"
+          github_action_config.auto_describe: "true"
+          github_action_config.auto_improve: "false"
+          github_action_config.pr_actions: '["opened", "reopened", "ready_for_review", "synchronize", "review_requested"]'
+
+      - name: PR Agent (manual run)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          GITHUB__USER_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CONFIG__MODEL: ${{ steps.resolve.outputs.model }}
+          CONFIG__FALLBACK_MODELS: "[]"
+          LITELLM__ADD_SESSION_ID_TO_REQUESTS: "true"
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          docker run --rm \
+            -e GITHUB__USER_TOKEN \
+            -e OPENCODE_API_KEY \
+            -e OPENROUTER_API_KEY \
+            -e CONFIG__MODEL \
+            -e CONFIG__FALLBACK_MODELS \
+            -e LITELLM__ADD_SESSION_ID_TO_REQUESTS \
+            pragent/pr-agent:latest \
+            --pr_url="https://github.com/${GITHUB_REPOSITORY}/pull/${PR_NUMBER}" \
+            review
