@@ -12,6 +12,13 @@ class FileSizeFormatterTest {
     }
 
     @Test
+    fun `attachment summary is hidden when either metadata field is unknown`() {
+        assertNull(formatAttachmentSummary(null, 1024))
+        assertNull(formatAttachmentSummary(1, null))
+        assertNull(formatAttachmentSummary(null, null))
+    }
+
+    @Test
     fun `attachment summary uses the singular for one file`() {
         assertEquals("1 attachment (2.0 MB)", formatAttachmentSummary(1, 2 * 1024 * 1024))
     }
