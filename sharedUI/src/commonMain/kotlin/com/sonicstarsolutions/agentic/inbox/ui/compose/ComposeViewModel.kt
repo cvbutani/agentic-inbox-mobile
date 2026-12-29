@@ -571,10 +571,13 @@ if (address.equals(fromEmail, ignoreCase = true)) mailboxFromDisplay else addres
         )
         if (draft.isEmpty) {
             // Everything's been cleared out - drop the draft rather than keep an empty row.
+            // Release the composer's draft id before awaiting cleanup so the next edit can claim
+            // a fresh draft while a slow server DELETE finishes in the background.
             draftAbandoned = true
-            current.draftId?.let { deleteDraftSafely(it) }
             serverDraftExists = false
+            val abandonedId = current.draftId
             _state.update { it.copy(draftId = null) }
+            abandonedId?.let { deleteDraftSafely(it) }
             return
         }
         lastDraftTimestamp = timestamp

@@ -34,6 +34,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -427,6 +428,63 @@ class ComposeDraftSyncTest {
         assertEquals(listOf("mb1" to "draft-1"), remote.deleteCalls)
         assertEquals(null, drafts.get("draft-1"))
         assertTrue(drafts.pendingDeletions("mb1").isEmpty())
+    }
+
+    @Test
+    fun `clearing a draft releases the composer to retype while its server delete waits`() = runTest {
+        val other = Draft(
+            id = "other",
+            mailboxId = "mb1",
+            to = "dave@example.dev",
+            body = "other draft",
+            mode = "NEW",
+            updatedAt = 1L,
+            pendingSync = true,
+        )
+        val drafts = FakeDraftRepository(initial = listOf(other))
+        val remote = FakeDraftSyncRepository()
+        var nextId = 0
+        var sync: SyncDraftUseCase? = null
+        val viewModel = buildViewModel(
+            drafts = drafts,
+            remote = remote,
+            newDraftId = { "draft-${++nextId}" },
+            syncOut = { sync = it },
+        )
+        viewModel.onToChanged("bob@example.dev")
+        viewModel.onBodyChanged("first draft")
+        viewModel.saveDraftNow()
+        advanceUntilIdle()
+        assertEquals("draft-1", viewModel.state.value.draftId)
+
+        // Hold the network lock behind another draft's slow push.
+        val gate = CompletableDeferred<Unit>()
+        remote.gate = gate
+        val createsBefore = remote.createCalls.size
+        val otherPush = launch { sync!!(drafts.get("other")!!) }
+        testScheduler.runCurrent()
+        assertEquals(createsBefore + 1, remote.createCalls.size, "precondition: the other push holds the network lock")
+        assertEquals("other", remote.createCalls.last().second.id)
+
+        viewModel.onToChanged("")
+        viewModel.onBodyChanged("")
+        viewModel.saveDraftNow()
+        assertNull(viewModel.state.value.draftId, "clearing the draft must release the composer immediately")
+
+        viewModel.onToChanged("carol@example.dev")
+        viewModel.onBodyChanged("retyped while delete waits")
+        viewModel.saveDraftNow()
+        assertEquals("draft-2", viewModel.state.value.draftId)
+        assertEquals("retyped while delete waits", drafts.get("draft-2")?.body)
+
+        gate.complete(Unit)
+        otherPush.join()
+        advanceUntilIdle()
+
+        assertEquals("draft-2", viewModel.state.value.draftId)
+        assertNull(drafts.get("draft-1"))
+        assertEquals(listOf("mb1" to "draft-1"), remote.deleteCalls)
+        assertTrue(remote.createCalls.any { it.second.id == "draft-2" })
     }
 
     @Test
