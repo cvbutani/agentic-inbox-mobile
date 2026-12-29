@@ -377,6 +377,17 @@ class NewMailCheckerTest {
     }
 
     @Test
+    fun `a foreground baseline check refreshes the badge`() = runTest {
+        setInbox("a", mail("a0", 0), mail("a1", 5))
+        setInbox("b", mail("b0", 0, mailboxId = "b"))
+        foreground = true
+
+        checker.check()
+
+        assertEquals(3, badge.count)
+    }
+
+    @Test
     fun `the badge ignores mailboxes the user turned off`() = runTest {
         settings.value = NotificationSettings(
             enabled = true,

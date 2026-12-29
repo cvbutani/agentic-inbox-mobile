@@ -2,6 +2,8 @@ package com.sonicstarsolutions.agentic.inbox.di
 
 import com.sonicstarsolutions.agentic.inbox.data.local.KSafeCredentialsStorage
 import com.sonicstarsolutions.agentic.inbox.data.repository.AttachmentRepositoryImpl
+import com.sonicstarsolutions.agentic.inbox.data.repository.BadgeSyncingEmailRepository
+import com.sonicstarsolutions.agentic.inbox.data.repository.BadgeSyncingFolderRepository
 import com.sonicstarsolutions.agentic.inbox.data.repository.ConnectionRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.CredentialsRepositoryImpl
 import com.sonicstarsolutions.agentic.inbox.data.repository.DraftRepositoryImpl
@@ -52,8 +54,12 @@ val repositoryModule = module {
     }
     single<NewMailStateRepository> { NewMailStateRepositoryImpl(KSafeNewMailStateStorage(get<KSafe>())) }
     single<MailboxRepository> { MailboxRepositoryImpl(get(), get()) }
-    single<EmailRepository> { EmailRepositoryImpl(get(), get()) }
-    single<FolderRepository> { FolderRepositoryImpl(get(), get()) }
+    single<FolderRepository> {
+        BadgeSyncingFolderRepository(FolderRepositoryImpl(get(), get()), get(), get())
+    }
+    single<EmailRepository> {
+        BadgeSyncingEmailRepository(EmailRepositoryImpl(get(), get()), get())
+    }
     single<LabelRepository> { LabelRepositoryImpl(get()) }
     single<ScheduleRepository> { ScheduleRepositoryImpl(get()) }
     single<ContactRepository> { ContactRepositoryImpl(get()) }

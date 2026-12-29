@@ -82,8 +82,9 @@ class NewMailChecker(
             } else if (checked > 0) {
                 state.resetAuthFailures()
             }
-            refreshBadge()
         }
+        // Foreground checks still refresh unread counts for mailboxes getting their baseline.
+        if (!onScreen || checked > 0) refreshBadge()
         return if (onScreen) CheckResult.Skipped else CheckResult.Done(checked, notified, failed)
     }
 
