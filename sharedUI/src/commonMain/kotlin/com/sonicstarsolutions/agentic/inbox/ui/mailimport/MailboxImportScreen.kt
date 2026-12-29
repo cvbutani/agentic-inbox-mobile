@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -342,14 +343,18 @@ private fun ConnectionForm(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             provider.helpUrl?.let { url ->
-                Text(
-                    text = "How to set this up",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
+                Box(
                     modifier = Modifier
-                        .clickable(role = Role.Button) { uriHandler.openUri(url) }
-                        .padding(vertical = 4.dp),
-                )
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) { uriHandler.openUri(url) },
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Text(
+                        text = "How to set this up",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         }
     }
