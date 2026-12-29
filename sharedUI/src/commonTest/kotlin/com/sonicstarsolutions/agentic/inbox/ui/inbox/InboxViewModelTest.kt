@@ -51,6 +51,7 @@ import com.sonicstarsolutions.agentic.inbox.domain.usecase.ObserveDomainLiveUpda
 import com.sonicstarsolutions.agentic.inbox.domain.model.Mailbox
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeLabelRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeLiveUpdates
+import io.ktor.utils.io.errors.IOException
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -308,6 +309,26 @@ class InboxViewModelTest {
         assertTrue(viewModel.state.value.showingOutbox)
         assertEquals(callsBefore, repository.calls.size, "the Outbox must not query the server folder")
         assertEquals(listOf("m1"), viewModel.state.value.outbox.map { it.id })
+    }
+
+    @Test
+    fun `refreshing the Outbox retries queued sends without querying the server folder`() = runTest {
+        val outbox = FakeOutboxRepository(initial = listOf(outboxMessage()))
+        val repository = FakeEmailRepository(sendResult = Result.failure(IOException("offline")))
+        val viewModel = buildViewModel(repository, outboxRepository = outbox)
+        advanceUntilIdle()
+        val outboxFolder = viewModel.state.value.displayFolders.first { it.id == SystemFolders.OUTBOX }
+        viewModel.selectFolder(outboxFolder)
+        advanceUntilIdle()
+        val callsBefore = repository.calls.size
+
+        viewModel.onRefresh()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.refreshing)
+        assertEquals(callsBefore, repository.calls.size, "Outbox refresh must not fetch the pseudo-folder from the server")
+        assertEquals("key-m1", repository.sendCalls.single().idempotencyKey)
+        assertEquals(listOf("m1"), viewModel.state.value.outbox.map { it.id }, "the offline send stays queued")
     }
 
     @Test

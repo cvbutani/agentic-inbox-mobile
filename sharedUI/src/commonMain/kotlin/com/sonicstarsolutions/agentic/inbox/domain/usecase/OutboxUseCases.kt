@@ -6,6 +6,8 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxMessage
 import com.sonicstarsolutions.agentic.inbox.domain.repository.OutboxRepository
 import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 
 class EnqueueOutboxMessageUseCase(
@@ -45,7 +47,18 @@ class ProcessOutboxUseCase(
     private val deleteEmail: DeleteEmailUseCase,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
-    suspend fun send(message: OutboxMessage, nowMillis: Long = now()): Result<Unit> {
+    private val mutex = Mutex()
+
+    /**
+     * Retries one row. The mutex plus the fresh `get` ensure only one attempt per row can be in
+     * flight, even when the auto-retry loop, pull-to-refresh and a manual Retry overlap.
+     */
+    suspend fun send(message: OutboxMessage, nowMillis: Long = now()): Result<Unit> = mutex.withLock {
+        val current = outbox.get(message.id) ?: return@withLock Result.success(Unit)
+        sendLocked(current, nowMillis)
+    }
+
+    private suspend fun sendLocked(message: OutboxMessage, nowMillis: Long): Result<Unit> {
         val retryAt = message.retryAtEpochMillis
         if (retryAt != null && nowMillis < retryAt) {
             return Result.failure(OutboxRetryPendingException(retryAt - nowMillis))
@@ -90,11 +103,13 @@ class ProcessOutboxUseCase(
 
     /** Retries every due queued message that is not blocked by a permanent failure. */
     suspend fun processAll() {
-        val nowMillis = now()
-        outbox.getAll()
-            .filterNot { it.failedPermanently }
-            .filterNot { message -> message.retryAtEpochMillis?.let { nowMillis < it } == true }
-            .forEach { message -> send(message, nowMillis) }
+        mutex.withLock {
+            val nowMillis = now()
+            outbox.getAll()
+                .filterNot { it.failedPermanently }
+                .filterNot { message -> message.retryAtEpochMillis?.let { nowMillis < it } == true }
+                .forEach { message -> sendLocked(message, nowMillis) }
+        }
     }
 
     companion object {

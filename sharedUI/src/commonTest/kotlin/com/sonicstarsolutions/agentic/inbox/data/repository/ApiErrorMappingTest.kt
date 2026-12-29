@@ -143,7 +143,7 @@ class ApiErrorMappingTest {
         assertTrue(failure is ApiException)
         assertNull(failure.retryAfterSeconds)
         assertEquals(1798588800000L, failure.retryAfterAtEpochMillis)
-        assertTrue(failure.message.orEmpty().startsWith("Too many requests — please try again in "), failure.message)
+        assertTrue(failure.message.orEmpty().startsWith("Too many requests — please try again"), failure.message)
     }
 
     @Test

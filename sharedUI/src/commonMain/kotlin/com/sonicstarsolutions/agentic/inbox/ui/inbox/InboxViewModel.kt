@@ -313,6 +313,19 @@ class InboxViewModel(
 
     fun onRefresh() {
         if (_state.value.refreshing) return
+        // The Outbox is client-only: refresh retries queued sends, never a server folder fetch.
+        if (_state.value.showingOutbox) {
+            val process = processOutbox
+            _state.update { it.copy(refreshing = true, errorMessage = null) }
+            viewModelScope.launch {
+                try {
+                    process?.processAll()
+                } finally {
+                    _state.update { it.copy(refreshing = false) }
+                }
+            }
+            return
+        }
         // A reload would otherwise bring a swiped-away row straight back from the server.
         commitPendingDelete()
         processOutbox?.let { process -> viewModelScope.launch { process.processAll() } }

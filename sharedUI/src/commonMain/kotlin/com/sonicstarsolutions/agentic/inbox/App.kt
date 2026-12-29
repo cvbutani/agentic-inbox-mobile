@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import com.sonicstarsolutions.agentic.inbox.domain.usecase.ProcessOutboxUseCase
 import com.sonicstarsolutions.agentic.inbox.navigation.AppNavHost
 import com.sonicstarsolutions.agentic.inbox.theme.AppTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import org.koin.compose.koinInject
@@ -32,7 +33,14 @@ private fun OutboxAutoRetry() {
     val processOutbox = koinInject<ProcessOutboxUseCase>()
     LaunchedEffect(processOutbox) {
         while (isActive) {
-            processOutbox.processAll()
+            try {
+                processOutbox.processAll()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // A transient Room/network failure must not stop the retry loop for the session.
+                println("[Outbox] auto retry failed: ${e.message ?: e::class.simpleName}")
+            }
             delay(ProcessOutboxUseCase.AUTO_RETRY_INTERVAL_MILLIS)
         }
     }

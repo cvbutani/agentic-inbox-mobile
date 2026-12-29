@@ -29,6 +29,7 @@ import com.sonicstarsolutions.agentic.inbox.testutil.FakeMailboxRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeOutboxRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeScheduleRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeThreadRepository
+import io.ktor.utils.io.errors.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -135,7 +136,7 @@ class ComposeOutboxTest {
     @Test
     fun `an offline send is queued with its request and idempotency key and closes the composer`() = runTest {
         val outbox = FakeOutboxRepository()
-        val emails = FakeEmailRepository(sendResult = Result.failure(IllegalStateException("offline")))
+        val emails = FakeEmailRepository(sendResult = Result.failure(IOException("offline")))
         val viewModel = buildViewModel(emailRepository = emails, outboxRepository = outbox)
         viewModel.onToChanged("bob@example.dev")
         viewModel.onSubjectChanged("Lunch")
@@ -182,6 +183,22 @@ class ComposeOutboxTest {
     }
 
     @Test
+    fun `an unexpected local error is surfaced instead of queued`() = runTest {
+        val outbox = FakeOutboxRepository()
+        val emails = FakeEmailRepository(sendResult = Result.failure(IllegalStateException("serialization bug")))
+        val viewModel = buildViewModel(emailRepository = emails, outboxRepository = outbox)
+        viewModel.onToChanged("bob@example.dev")
+
+        viewModel.send()
+
+        assertTrue(outbox.getAll().isEmpty())
+        val state = viewModel.state.value
+        assertFalse(state.sent)
+        assertFalse(state.queued)
+        assertEquals("serialization bug", state.errorMessage)
+    }
+
+    @Test
     fun `a 5xx failure is queued so it can retry`() = runTest {
         val outbox = FakeOutboxRepository()
         val emails = FakeEmailRepository(sendResult = Result.failure(ApiException(502, "Delivery failed")))
@@ -212,7 +229,7 @@ class ComposeOutboxTest {
     @Test
     fun `a queued reply remembers which message it answers`() = runTest {
         val outbox = FakeOutboxRepository()
-        val emails = FakeEmailRepository(replyResult = Result.failure(IllegalStateException("offline")))
+        val emails = FakeEmailRepository(replyResult = Result.failure(IOException("offline")))
         val viewModel = buildViewModel(
             mode = ComposeMode.REPLY,
             emailId = "e1",
@@ -246,7 +263,7 @@ class ComposeOutboxTest {
             ),
         )
         val outbox = FakeOutboxRepository()
-        val emails = FakeEmailRepository(sendResult = Result.failure(IllegalStateException("offline")))
+        val emails = FakeEmailRepository(sendResult = Result.failure(IOException("offline")))
         val viewModel = buildViewModel(
             draftId = "draft-1",
             emailRepository = emails,
@@ -266,7 +283,7 @@ class ComposeOutboxTest {
     @Test
     fun `queuing an EDIT_DRAFT send records the server draft and deletes it after outbox succeeds`() = runTest {
         val outbox = FakeOutboxRepository()
-        val emails = FakeEmailRepository(sendResult = Result.failure(IllegalStateException("offline")))
+        val emails = FakeEmailRepository(sendResult = Result.failure(IOException("offline")))
         val viewModel = buildViewModel(
             mode = ComposeMode.EDIT_DRAFT,
             emailId = "d1",

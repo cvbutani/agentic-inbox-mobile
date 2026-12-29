@@ -2,6 +2,7 @@ package com.sonicstarsolutions.agentic.inbox.domain.usecase
 
 import com.sonicstarsolutions.agentic.inbox.data.network.ApiException
 import io.ktor.client.plugins.ResponseException
+import io.ktor.utils.io.errors.IOException
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -17,6 +18,7 @@ fun Throwable.isQueueableSendFailure(): Boolean {
         val status = response.status.value
         return status >= 500 || status == 408 || status == 429
     }
-    // Ktor network/timeout failures and DNS/socket errors land here.
-    return true
+    // Ktor network/timeout failures and DNS/socket errors. Unknown programming/serialization
+    // errors surface immediately instead of being retried forever from the Outbox.
+    return this is IOException
 }

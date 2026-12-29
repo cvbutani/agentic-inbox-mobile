@@ -2,11 +2,14 @@ package com.sonicstarsolutions.agentic.inbox.domain.usecase
 
 import com.sonicstarsolutions.agentic.inbox.data.network.ApiException
 import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeAttachment
+import io.ktor.utils.io.errors.IOException
 import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
 import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxKind
 import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxMessage
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeEmailRepository
 import com.sonicstarsolutions.agentic.inbox.testutil.FakeOutboxRepository
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -98,7 +101,7 @@ class ProcessOutboxUseCaseTest {
     @Test
     fun `an offline retry keeps the item queued and reuses the same key until it succeeds`() = runTest {
         val outbox = FakeOutboxRepository(initial = listOf(message(idempotencyKey = "stable-key")))
-        val emails = FakeEmailRepository(sendResult = Result.failure(IllegalStateException("offline")))
+        val emails = FakeEmailRepository(sendResult = Result.failure(IOException("offline")))
 
         process(outbox, emails).processAll()
 
@@ -132,6 +135,29 @@ class ProcessOutboxUseCaseTest {
         // The user can still tap Retry manually after fixing the cause.
         emails.sendResult = Result.success(Unit)
         assertTrue(process(outbox, emails).send(failed).isSuccess)
+        assertNull(outbox.get("m1"))
+    }
+
+    @Test
+    fun `concurrent retries are serialized so one row is sent only once`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val outbox = FakeOutboxRepository(initial = listOf(message()))
+        val emails = FakeEmailRepository().apply { sendGate = gate }
+        val processor = process(outbox, emails)
+
+        val first = launch { processor.processAll() }
+        testScheduler.runCurrent()
+        assertEquals(1, emails.sendCalls.size)
+
+        val second = launch { processor.processAll() }
+        testScheduler.runCurrent()
+        assertEquals(1, emails.sendCalls.size, "the second run must wait for the first attempt")
+
+        gate.complete(Unit)
+        first.join()
+        second.join()
+
+        assertEquals(1, emails.sendCalls.size)
         assertNull(outbox.get("m1"))
     }
 
@@ -233,7 +259,8 @@ class ProcessOutboxUseCaseTest {
 
     @Test
     fun `connectivity, timeouts, rate limits and 5xx failures are queueable but permanent 4xx are not`() {
-        assertTrue(IllegalStateException("offline").isQueueableSendFailure())
+        assertTrue(IOException("offline").isQueueableSendFailure())
+        assertFalse(IllegalStateException("serialization bug").isQueueableSendFailure())
         assertTrue(ApiException(502, "delivery failed").isQueueableSendFailure())
         assertTrue(ApiException(503, "unavailable").isQueueableSendFailure())
         assertTrue(ApiException(408, "timeout").isQueueableSendFailure())

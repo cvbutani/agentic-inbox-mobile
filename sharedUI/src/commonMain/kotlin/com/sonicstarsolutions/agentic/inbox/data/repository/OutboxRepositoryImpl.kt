@@ -7,8 +7,11 @@ import com.sonicstarsolutions.agentic.inbox.domain.model.ComposeEmailRequest
 import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxKind
 import com.sonicstarsolutions.agentic.inbox.domain.model.OutboxMessage
 import com.sonicstarsolutions.agentic.inbox.domain.repository.OutboxRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -23,14 +26,23 @@ class OutboxRepositoryImpl(
     private val dao: OutboxDao,
 ) : OutboxRepository {
 
-    override suspend fun enqueue(message: OutboxMessage) = dao.upsert(message.toEntity())
+    // Attachment bytes are base64-encoded/decoded here, so mapping stays off the main thread.
+    override suspend fun enqueue(message: OutboxMessage) = withContext(Dispatchers.Default) {
+        dao.upsert(message.toEntity())
+    }
 
     override fun observeForMailbox(mailboxId: String): Flow<List<OutboxMessage>> =
-        dao.observeForMailbox(mailboxId).map { rows -> rows.map { it.toDomain() } }
+        dao.observeForMailbox(mailboxId)
+            .map { rows -> rows.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
 
-    override suspend fun getAll(): List<OutboxMessage> = dao.getAll().map { it.toDomain() }
+    override suspend fun getAll(): List<OutboxMessage> = withContext(Dispatchers.Default) {
+        dao.getAll().map { it.toDomain() }
+    }
 
-    override suspend fun get(id: String): OutboxMessage? = dao.getById(id)?.toDomain()
+    override suspend fun get(id: String): OutboxMessage? = withContext(Dispatchers.Default) {
+        dao.getById(id)?.toDomain()
+    }
 
     override suspend fun delete(id: String) = dao.deleteById(id)
 
